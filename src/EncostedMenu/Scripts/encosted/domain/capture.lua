@@ -13,7 +13,7 @@ local DEFAULTS = {
 local function weakened(quarry, threshold, range)
     return quarry ~= nil
         and quarry.hp ~= nil and quarry.hp > 0.0 and quarry.hp <= threshold
-        and not quarry.capturing and quarry.capturable ~= false
+        and not quarry.capturing and not quarry.blocked and quarry.capturable ~= false
         and quarry.distance ~= nil and quarry.distance <= range
 end
 

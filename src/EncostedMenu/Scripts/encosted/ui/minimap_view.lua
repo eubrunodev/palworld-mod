@@ -55,8 +55,10 @@ local function draw_markers(canvas, markers, x, y, size, s)
             canvas:polygon(marker_x, marker_y, 9.0 * s, 4, Theme.outline)
             canvas:polygon(marker_x, marker_y, 7.0 * s, 4, Theme.gold)
         else
-            canvas:polygon(marker_x, marker_y, 7.0 * s, 4, Theme.outline)
-            canvas:polygon(marker_x, marker_y, 5.0 * s, 4, Theme.category[marker.category] or Theme.soft)
+            local sides = Theme.marker_sides[marker.category] or 4
+            local grow = sides == 4 and 0.0 or 2.0 * s
+            canvas:polygon(marker_x, marker_y, 7.0 * s + grow, sides, Theme.outline)
+            canvas:polygon(marker_x, marker_y, 5.0 * s + grow, sides, Theme.category[marker.category] or Theme.soft)
         end
     end
 end

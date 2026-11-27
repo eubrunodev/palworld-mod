@@ -104,16 +104,24 @@ function Tests.the_hunt_stays_near_where_it_started()
     Expect.equal(hunt:update(at(-900.0, 0.0, 46.0), back, BEHAVIOR).prey.key, 1)
 end
 
-function Tests.gives_up_on_a_target_it_cannot_reach_and_tries_another()
+function Tests.tries_to_get_around_then_gives_up_on_a_target_it_cannot_reach()
     local hunt = started()
     local wild = field({ prey(1, 2000.0, 0.0), prey(2, 0.0, 3000.0) })
-    Expect.equal(hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR).prey.key, 1)
-    Expect.equal(hunt:update(at(20.0, 0.0, 3.0), wild, BEHAVIOR).prey.key, 1)
-    Expect.equal(hunt:update(at(40.0, 0.0, 5.2), wild, BEHAVIOR).phase, "search")
-    Expect.equal(hunt:update(at(40.0, 0.0, 5.3), wild, BEHAVIOR).prey.key, 2)
+    local modes, time, last = {}, 0.0, nil
+    repeat
+        time = time + 0.1
+        last = hunt:update(at(0.0, 0.0, time), wild, BEHAVIOR)
+        if last.mode and last.mode ~= modes[#modes] then
+            modes[#modes + 1] = last.mode
+        end
+    until last.phase == "search" or time > 20.0
+    Expect.equal(last.phase, "search")
+    Expect.truthy(time > 10.0 and time < 12.5, "gave up at " .. time)
+    Expect.equal(table.concat(modes, " "), "direct detour direct detour direct detour direct")
+    Expect.equal(hunt:update(at(0.0, 0.0, time + 0.1), wild, BEHAVIOR).prey.key, 2)
     local only_first = field({ prey(1, 2000.0, 0.0) })
-    Expect.equal(hunt:update(at(40.0, 0.0, 30.0), only_first, BEHAVIOR).phase, "search")
-    Expect.equal(hunt:update(at(40.0, 0.0, 51.0), only_first, BEHAVIOR).prey.key, 1)
+    Expect.equal(hunt:update(at(0.0, 0.0, time + 20.0), only_first, BEHAVIOR).phase, "search")
+    Expect.equal(hunt:update(at(0.0, 0.0, time + 46.0), only_first, BEHAVIOR).prey.key, 1)
 end
 
 function Tests.jumps_when_barely_moving_if_allowed()
@@ -208,12 +216,234 @@ function Tests.starting_again_forgets_the_previous_hunt()
     local hunt = started()
     local wild = field({ prey(1, 2000.0, 0.0) })
     hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
-    hunt:update(at(0.0, 0.0, 5.3), wild, BEHAVIOR)
+    hunt:skip(1, 5.3)
     Expect.equal(hunt:update(at(0.0, 0.0, 5.4), wild, BEHAVIOR).phase, "search")
     hunt:stop("stopped")
     hunt:start(at(1000.0, 0.0, 6.0))
     Expect.equal(hunt.target, nil)
     Expect.equal(hunt:update(at(1000.0, 0.0, 6.1), wild, BEHAVIOR).prey.key, 1)
+end
+
+local function path(time, points, extra)
+    local plan = { at = time, points = {}, length = 0.0, gap = 0.0 }
+    for position, point in ipairs(points) do
+        plan.points[position] = { x = point[1], y = point[2] }
+        if position > 1 then
+            local before = plan.points[position - 1]
+            plan.length = plan.length + math.sqrt((point[1] - before.x) ^ 2 + (point[2] - before.y) ^ 2)
+        end
+    end
+    local first, last = plan.points[1], plan.points[#plan.points]
+    plan.from, plan.to = { x = first.x, y = first.y }, { x = last.x, y = last.y }
+    for name, value in pairs(extra or {}) do
+        plan[name] = value
+    end
+    return plan
+end
+
+function Tests.with_game_navigation_it_measures_the_paths_before_choosing()
+    local hunt = started()
+    local wild = field({ prey(1, 1000.0, 0.0), prey(2, 0.0, 1500.0) }, { routes = {} })
+    local waiting = hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    Expect.equal(waiting.phase, "survey")
+    Expect.equal(waiting.prey, nil)
+    Expect.equal(#waiting.routes, 2)
+    wild.routes[1] = path(0.2, { { 0.0, 0.0 }, { 0.0, -2000.0 }, { 1000.0, -2000.0 }, { 1000.0, 0.0 } })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.25), wild, BEHAVIOR).routes[1], 2)
+    wild.routes[2] = path(0.3, { { 0.0, 0.0 }, { 0.0, 1500.0 } })
+    local chosen = hunt:update(at(0.0, 0.0, 0.35), wild, BEHAVIOR)
+    Expect.equal(chosen.phase, "approach")
+    Expect.equal(chosen.prey.key, 2)
+    Expect.equal(chosen.mode, "route")
+    Expect.near(chosen.travel, 1500.0)
+    Expect.equal(chosen.blocked, false)
+    Expect.equal(chosen.routes, nil)
+end
+
+function Tests.a_pal_the_path_cannot_reach_is_skipped_without_a_step()
+    local hunt = started()
+    local wild = field({ prey(1, 1000.0, 0.0), prey(2, 0.0, 2500.0) }, { routes = {} })
+    hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    wild.routes[1] = path(0.2, { { 0.0, 0.0 }, { 150.0, 0.0 } }, { gap = 850.0, partial = true, to = { x = 1000.0, y = 0.0 } })
+    wild.routes[2] = path(0.2, { { 0.0, 0.0 }, { 0.0, 2500.0 } })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.3), wild, BEHAVIOR).prey.key, 2)
+
+    local alone = started()
+    local island = field({ prey(1, 1000.0, 0.0) }, { routes = {} })
+    alone:update(at(0.0, 0.0, 0.1), island, BEHAVIOR)
+    island.routes[1] = path(0.2, { { 0.0, 0.0 }, { 150.0, 0.0 } }, { gap = 850.0, partial = true, to = { x = 1000.0, y = 0.0 } })
+    Expect.equal(alone:update(at(0.0, 0.0, 0.3), island, BEHAVIOR).phase, "search")
+    Expect.equal(alone:update(at(0.0, 0.0, 10.0), island, BEHAVIOR).phase, "search")
+    island.routes[1] = path(20.5, { { 0.0, 0.0 }, { 1000.0, 0.0 } })
+    Expect.equal(alone:update(at(0.0, 0.0, 20.6), island, BEHAVIOR).prey.key, 1)
+end
+
+function Tests.a_path_that_ends_within_fighting_distance_is_good_enough()
+    local hunt = started()
+    local wild = field({ prey(1, 1500.0, 0.0) }, { routes = {} })
+    hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    wild.routes[1] = path(0.2, { { 0.0, 0.0 }, { 900.0, 0.0 } }, { gap = 600.0, partial = true, to = { x = 1500.0, y = 0.0 } })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.3), wild, BEHAVIOR).prey.key, 1)
+end
+
+function Tests.it_stops_waiting_for_navigation_that_does_not_answer()
+    local hunt = started()
+    local wild = field({ prey(1, 1000.0, 0.0), prey(2, 0.0, 1500.0) }, { routes = {} })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR).phase, "survey")
+    Expect.equal(hunt:update(at(0.0, 0.0, 1.0), wild, BEHAVIOR).phase, "survey")
+    local chosen = hunt:update(at(0.0, 0.0, 1.2), wild, BEHAVIOR)
+    Expect.equal(chosen.prey.key, 1)
+    Expect.equal(chosen.mode, "direct")
+    Expect.equal(chosen.routes[1], 1)
+end
+
+function Tests.empty_answers_fall_back_to_the_straight_distance()
+    local hunt = started()
+    local wild = field({ prey(1, 1000.0, 0.0), prey(2, 0.0, 1500.0) }, { routes = {} })
+    hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    wild.routes[1], wild.routes[2] = { none = true, at = 0.2 }, { none = true, at = 0.2 }
+    local chosen = hunt:update(at(0.0, 0.0, 0.3), wild, BEHAVIOR)
+    Expect.equal(chosen.prey.key, 1)
+    Expect.equal(chosen.mode, "direct")
+    Expect.near(chosen.forward, 1.0)
+end
+
+function Tests.only_the_closest_few_are_measured()
+    local hunt = started()
+    local wild = field({ prey(1, 500.0, 0.0), prey(2, 900.0, 0.0), prey(3, 1300.0, 0.0), prey(4, 1700.0, 0.0), prey(5, 2100.0, 0.0) }, { routes = {} })
+    local waiting = hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    table.sort(waiting.routes)
+    Expect.equal(table.concat(waiting.routes, " "), "1 2 3")
+end
+
+function Tests.harder_ground_makes_a_closer_target_lose()
+    local hunt = started()
+    local wild = field({ prey(1, 1000.0, 0.0), prey(2, 0.0, 1500.0) })
+    local uphill = { radius = 4000.0, jump = true, effort = function(_, to) return to.key == 1 and 4.0 or 0.5 end }
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.1), wild, uphill).prey.key, 2)
+end
+
+function Tests.pals_standing_next_to_an_alpha_or_a_much_stronger_pal_are_left_alone()
+    local hunt = started()
+    local wild = field({
+        prey(1, 1000.0, 0.0, { alpha = true }),
+        prey(2, 1500.0, 300.0),
+        prey(3, -2500.0, 0.0),
+        prey(4, -2500.0, 900.0, { level = 30 }),
+        prey(5, 0.0, 3500.0),
+    })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR).prey.key, 5)
+    local calm = started()
+    local open = field({ prey(1, 1000.0, 0.0, { alpha = true }), prey(2, 1500.0, 1300.0) })
+    Expect.equal(calm:update(at(0.0, 0.0, 0.1), open, BEHAVIOR).prey.key, 2)
+end
+
+function Tests.close_behind_a_wall_is_not_fighting_distance()
+    local hunt = started()
+    local wild = field({ prey(1, 600.0, 0.0) }, { routes = {} })
+    hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    wild.routes[1] = path(0.2, { { 0.0, 0.0 }, { 0.0, 1200.0 }, { 600.0, 1200.0 }, { 600.0, 0.0 } })
+    local walking = hunt:update(at(0.0, 0.0, 0.3), wild, BEHAVIOR)
+    Expect.equal(walking.phase, "approach")
+    Expect.equal(walking.blocked, true)
+    Expect.near(walking.travel, 3000.0)
+    Expect.near(walking.yaw, 90.0, 60.0)
+    Expect.truthy(walking.yaw > 0.0)
+    hunt:update(at(0.0, 1150.0, 2.3, 90.0), wild, BEHAVIOR)
+    hunt:update(at(550.0, 1200.0, 3.3, 0.0), wild, BEHAVIOR)
+    local arriving = hunt:update(at(600.0, 700.0, 4.3, -90.0), wild, BEHAVIOR)
+    Expect.equal(arriving.phase, "fight")
+    Expect.equal(arriving.blocked, false)
+    Expect.near(arriving.forward, 0.0)
+end
+
+function Tests.asks_for_a_fresh_path_only_when_it_needs_one()
+    local hunt = started()
+    local wild = field({ prey(1, 3000.0, 0.0) }, { routes = {} })
+    hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    wild.routes[1] = path(0.2, { { 0.0, 0.0 }, { 3000.0, 0.0 } })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.3), wild, BEHAVIOR).routes, nil)
+    Expect.equal(hunt:update(at(600.0, 0.0, 1.3), wild, BEHAVIOR).routes, nil)
+    local stale = hunt:update(at(2000.0, 0.0, 4.4), wild, BEHAVIOR)
+    Expect.equal(stale.routes[1], 1)
+    wild.routes[1] = path(4.5, { { 2000.0, 0.0 }, { 3000.0, 0.0 } })
+    Expect.equal(hunt:update(at(2060.0, 0.0, 4.6), wild, BEHAVIOR).routes, nil)
+
+    local straight = started()
+    Expect.equal(straight:update(at(0.0, 0.0, 0.1), field({ prey(1, 3000.0, 0.0) }), BEHAVIOR).routes, nil)
+end
+
+function Tests.a_target_that_becomes_unreachable_on_the_way_is_dropped()
+    local hunt = started()
+    local wild = field({ prey(1, 3000.0, 0.0) }, { routes = {} })
+    hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    wild.routes[1] = path(0.2, { { 0.0, 0.0 }, { 3000.0, 0.0 } })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.3), wild, BEHAVIOR).phase, "approach")
+    wild.routes[1] = path(4.5, { { 1000.0, 0.0 }, { 1500.0, 0.0 } }, { gap = 1500.0, partial = true, to = { x = 3000.0, y = 0.0 } })
+    Expect.equal(hunt:update(at(1000.0, 0.0, 4.6), wild, BEHAVIOR).phase, "search")
+    Expect.equal(hunt.target, nil)
+end
+
+function Tests.feels_the_ground_only_while_walking()
+    local hunt = started()
+    local roamer = prey(1, 2000.0, 0.0)
+    local wild = field({ roamer })
+    local walking = hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    Expect.equal(#walking.feel, 7)
+    Expect.near(walking.feel[1], 0.0)
+    roamer.x = 500.0
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.2), wild, BEHAVIOR).feel, nil)
+end
+
+function Tests.a_ledge_on_the_way_is_walked_around()
+    local hunt = started()
+    local wild = field({ prey(1, 2000.0, 0.0) })
+    wild.footing = { at = 0.1, probes = {
+        { yaw = 0.0, clear = false }, { yaw = 40.0, clear = true }, { yaw = -40.0, clear = false },
+        { yaw = 80.0, clear = true }, { yaw = -80.0, clear = false },
+    } }
+    local around = hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR)
+    Expect.equal(around.mode, "swerve")
+    Expect.truthy(around.yaw > 0.0)
+    Expect.near(around.forward, 1.0)
+end
+
+function Tests.deep_water_is_backed_out_of_and_the_target_given_up()
+    local hunt = started()
+    local wild = field({ prey(1, 2000.0, 0.0) }, { wet = 0.0, swimming = false })
+    for tick = 1, 10 do
+        hunt:update(at(tick * 60.0, 0.0, tick * 0.1), wild, BEHAVIOR)
+    end
+    wild.wet, wild.swimming = 1.0, true
+    local soaked = hunt:update(at(660.0, 0.0, 1.1), wild, BEHAVIOR)
+    Expect.equal(soaked.phase, "retreat")
+    Expect.equal(soaked.feel, nil)
+    Expect.equal(hunt:update(at(660.0, 0.0, 1.6, 180.0), wild, BEHAVIOR).phase, "retreat")
+    wild.wet, wild.swimming = 0.0, false
+    Expect.equal(hunt:update(at(560.0, 0.0, 1.9, 180.0), wild, BEHAVIOR).phase, "retreat")
+    Expect.equal(hunt:update(at(480.0, 0.0, 2.6, 180.0), wild, BEHAVIOR).phase, "search")
+    Expect.equal(hunt.active, true)
+    Expect.equal(hunt:update(at(480.0, 0.0, 2.7, 180.0), wild, BEHAVIOR).phase, "search")
+end
+
+function Tests.water_it_cannot_get_out_of_stops_the_hunt()
+    local hunt = started()
+    local wild = field({ prey(1, 2000.0, 0.0) }, { swimming = true })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR).phase, "retreat")
+    Expect.equal(hunt:update(at(0.0, 0.0, 12.0), wild, BEHAVIOR).phase, "retreat")
+    local outcome = hunt:update(at(0.0, 0.0, 12.3), wild, BEHAVIOR)
+    Expect.equal(outcome.finished, "deep_water")
+    Expect.equal(hunt.active, false)
+end
+
+function Tests.fighting_from_deep_water_also_backs_out()
+    local hunt = started()
+    local wild = field({ prey(1, 500.0, 0.0) }, { swimming = false })
+    Expect.equal(hunt:update(at(0.0, 0.0, 0.1), wild, BEHAVIOR).phase, "fight")
+    wild.swimming = true
+    local soaked = hunt:update(at(0.0, 0.0, 0.2), wild, BEHAVIOR)
+    Expect.equal(soaked.phase, "retreat")
+    Expect.near(soaked.forward, 0.25)
 end
 
 return Tests

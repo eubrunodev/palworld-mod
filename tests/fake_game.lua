@@ -26,6 +26,26 @@ local function wrapped(value)
     return { get = function() return value end }
 end
 
+local STEP_PROPERTIES = { MaxStepHeight = true, DefaultMaxStepHeight = true }
+
+local function stepping(height, locked)
+    if height == false then
+        return nil
+    end
+    local heights = { MaxStepHeight = height or 45.0, DefaultMaxStepHeight = height or 45.0 }
+    if not locked then
+        return object(heights)
+    end
+    return setmetatable(object({}), {
+        __index = heights,
+        __newindex = function(self, key, value)
+            if not STEP_PROPERTIES[key] then
+                rawset(self, key, value)
+            end
+        end,
+    })
+end
+
 local function name(value)
     return { ToString = function() return value end }
 end
@@ -358,10 +378,16 @@ function FakeGame.install(options)
         logs = {},
     }
 
+    world.movement = {
+        player = stepping(options.step_height, options.steps_locked),
+        mount = stepping(options.mount_step_height),
+    }
     local mount = object({
+        CharacterMovement = world.movement.mount,
         AddMovementInput = function(_, direction) world.input = direction end,
     })
     local pawn = object({
+        CharacterMovement = world.movement.player,
         K2_GetActorLocation = function() return { X = world.x, Y = world.y, Z = world.z } end,
         AddMovementInput = function(_, direction) world.input = direction end,
         Jump = function() world.jumps = world.jumps + 1 end,
@@ -401,6 +427,7 @@ function FakeGame.install(options)
         return 1, 2
     end
     NotifyOnNewObject = function() end
+    FindFirstOf = function() return nil end
     ExecuteWithDelay = function() end
     FindAllOf = function(class)
         if class == "Font" then
@@ -453,6 +480,11 @@ function FakeGame.install(options)
         }
     end
     package.loaded.UEHelpers = { GetPlayerController = function() return controller end }
+
+    function world.respawn()
+        world.movement.player = stepping(options.step_height, options.steps_locked)
+        pawn.CharacterMovement = world.movement.player
+    end
 
     function world.press(code)
         local callback = world.binds[code]

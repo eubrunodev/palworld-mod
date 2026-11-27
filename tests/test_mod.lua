@@ -6,9 +6,13 @@ local Tests = {}
 
 local SETTINGS_FILE = TEST_ROOT .. "/src/EncostedMenu/settings.txt"
 
+local QUIET_ALERTS = "alerts.rare=false\nalerts.raid=false\nalerts.care=false\nalerts.egg=false\n"
+
 local function boot(options)
     options = options or {}
     options.x, options.y = Geometry.map_to_world(75.0, -440.0)
+    options.files = options.files or {}
+    options.files[SETTINGS_FILE] = QUIET_ALERTS .. (options.files[SETTINGS_FILE] or "")
     local world = FakeGame.install(options)
     FakeGame.load_mod(TEST_ROOT)
     return world

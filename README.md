@@ -82,6 +82,29 @@ Plus a matchup card that tells you which of your Pals to send out against the on
       and nothing is free: the fight, the throw and the catch odds are the game's own.
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img alt="Dungeons at your level" src="docs/dungeons.png" width="100%">
+    </td>
+    <td>
+      <b>Dungeons at your level, and a trip to them.</b><br>
+      Set <b>Show</b> to <b>Dungeon</b> and the autopilot lists the dungeons open right now, with their level,
+      nearest first. Only the ones at or below your level are listed unless you raise <b>Dungeon level</b>.
+      Press <kbd>F8</kbd> to go to one. They also show on the minimap as triangles, green at your level and
+      orange or red above it, and <b>Map &amp; Radar &gt; Pin on the game map</b> pins them on the game's own map.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img alt="Alert notices" src="docs/alert-cards.png" width="62%">
+    </td>
+    <td>
+      <b>Alerts for what you would otherwise miss.</b><br>
+      A Lucky, Alpha or Predator Pal close to you, a raid or enemies at any of your bases, a worker that is
+      sick, hurt, hungry or stressed, an egg that finished hatching. A notice shows on the right of the screen
+      with who, where and how far. <b>Alerts &gt; Test notices</b> shows a sample of each.
+    </td>
+  </tr>
 </table>
 
 | | Feature | State |
@@ -97,9 +120,12 @@ Plus a matchup card that tells you which of your Pals to send out against the on
 | 📍 | 27 destinations: Black Marketeers, Pal Merchants, Wandering Merchants, plus 174 fast travel points and your bases | Tested |
 | ⌨️ | Keyboard-driven menu with saved options | Simulated |
 | 🖼️ | Portraits drawn from the game's own icon textures | Texture names confirmed, loading untested in game |
-| 🏹 | Auto hunt: walks to nearby wild Pals, orders your partner to attack, skips Alphas and much stronger Pals, stops on low health | Simulated, game calls untested in game |
+| 🏹 | Auto hunt: walks to nearby wild Pals along the game's own paths, around walls, water and ledges, orders your partner to attack, skips Alphas and much stronger Pals, stops on low health | Simulated, game calls untested in game |
 | 🔮 | Capture weakened: throws your own spheres at a weakened wild Pal through the game's throw button | Simulated, throw button untested in game |
-| 🕓 | Pickup, auto run, map markers, alerts, base tools | Planned, shown as SOON in the menu |
+| 🥾 | Step over ledges: you and the Pal you ride walk over small steps instead of stopping at them, up to a height you pick | Simulated, untested in game |
+| 🕳️ | Dungeons: the ones open now with their level, filtered by yours, as autopilot destinations, on the minimap and as pins on the game map | Simulated, game calls untested in game |
+| 🔔 | Alerts: rare Pal nearby, base under attack, worker needs care, egg ready, as notices on screen | Simulated, game calls untested in game |
+| 🕓 | Pickup, auto run, map markers, base tools | Planned, shown as SOON in the menu |
 
 "Simulated" means the real mod code ran against a fake game in the test suite. "Tested" means plain unit tests.
 
@@ -156,11 +182,24 @@ Plus a matchup card that tells you which of your Pals to send out against the on
 - Which statues you have unlocked is read from the game: first your player record, then the map locations.
   Neither read has run in the real game yet. If both fail, trips stay direct and **Autopilot > Route** says
   "statue list not readable".
-- Auto hunt walks in a straight line to the closest wild Pal within **Automation > Hunt range** of the spot
-  where you turned it on, stops about 8 meters away and leaves the fighting to your partner. It skips Alpha
-  Pals and Pals more than 5 levels above your partner, gives up on a Pal it cannot reach or that takes no
-  damage for 40 seconds, and stops by itself when your health drops under 35%, no partner is out or you mount
-  a Pal. It does not dodge, heal, eat or attack with your own weapon.
+- Auto hunt goes for wild Pals within **Automation > Hunt range** of the spot where you turned it on, stops
+  about 8 meters away and leaves the fighting to your partner. It skips Alpha Pals, Pals standing within 12
+  meters of one and Pals more than 5 levels above your partner, gives up on a Pal that takes no damage for 40
+  seconds, and stops by itself when your health drops under 35%, no partner is out, you mount a Pal or you
+  are stuck in deep water. It does not dodge, heal, eat or attack with your own weapon.
+- To get there it asks the game's own navigation for a path, the one wild Pals use, and follows it corner by
+  corner. Of the three closest Pals it takes the one with the shortest walk, not the nearest in a straight
+  line, and leaves alone a Pal the path cannot bring within fighting distance, such as one on an island. If
+  the game gives no path, it walks straight and feels the ground ahead: a wall, a hole or a ledge makes it
+  turn on the spot and go along the edge, and it never jumps next to one. If it still ends up in deep water it
+  walks back the way it came and drops that target. When it makes no progress for 2 seconds it sidesteps, up
+  to three times, before giving up on that Pal for 45 seconds.
+- The terrain grid that autopilot uses has cells of about 113 meters, too coarse to steer a hunt. Auto hunt
+  only uses it to rank targets: a Pal across water or up a steep slope counts as farther away.
+- The path, the water state and the ground probes come from game functions that have not run in the real
+  game yet. Each one is checked before it is trusted: a navigation that returns nothing three times, or a
+  ground probe that does not find the floor under your own feet, is switched off and `UE4SS.log` says so.
+  With all three unreadable, auto hunt falls back to straight lines with sidesteps.
 - The partner is sent in with the game's own "attack this target" order. If the game does not confirm it, the
   mod switches the partner to "Attack aggressively" for the hunt and puts your previous choice back when the
   hunt stops.
@@ -169,6 +208,36 @@ Plus a matchup card that tells you which of your Pals to send out against the on
   never turns the camera. Sending that event needs a UE4SS build that can broadcast delegates. None of this
   has run in the real game yet: if the event cannot be sent, or three throws in a row leave your sphere count
   unchanged, a notice says so and capture pauses.
+- **Automation > Step over ledges** is on by default. It raises `MaxStepHeight`, the engine setting for the
+  tallest ledge a character walks over without a jump, on your own character and on the Pal you are riding.
+  **Step height** goes from 50 to 100 cm and starts at 70. A value the game already has above your choice is
+  never lowered. The Pal gets its own value back when you get off, and your character does when you switch
+  the option off. Other Pals, including the ones working at your base, are not touched. Slopes, climbing and
+  jump height stay the same, so a ledge above the chosen height still needs a jump, and with a tall setting
+  the character may also walk onto low furniture. What the game's own value is, and whether it accepts the
+  change, has not been checked in the real game yet: if it does not, a notice says so and `UE4SS.log` has the
+  reason. In a world hosted by someone else the host decides how you move, so switch it off there if the
+  character snaps back at ledges.
+- Dungeons are read from the game's own dungeon list: name, level, whether the boss is defeated, how long until
+  it closes and where its entrance is. Your level is your character's level, not your Pals'. **Dungeon level**
+  lists the ones up to your level, up to 3 or 5 above it, or all of them. Dungeons whose boss is defeated are
+  left out. None of these reads has run in the real game yet. If the list cannot be read, the menu shows the
+  157 entrance spots and 18 Sealed Realms known from the game files, without levels, and an entrance spot may
+  have no dungeon open at that moment.
+- **Pin on the game map** is off by default. It adds pins through the game's own custom marker call, the same
+  pins you place by hand, and remembers their places in `pins.txt` next to the mod so it can take them off
+  when a dungeon closes, falls out of your level filter or the option is switched off. Pins you placed
+  yourself are never touched. The pin uses the first custom marker icon; which icon that is has not been
+  checked in the real game.
+- Alerts only read the game. Rare Pals are the wild Pals the game has loaded around you, within
+  **Alerts > Rare Pal range**: Lucky Pals by the game's own rare flag, Alphas and Predators by their character
+  code. Bases, workers and eggs are read from all your bases wherever you are, as up to date as the game keeps
+  them while you are away. A base is under attack when a raid is heading for it or enemies are inside it;
+  merchants and other visitors do not count. A worker needs care when it has fainted, is hurt, sick, hungry or
+  starving, or has less than half its sanity. Each problem is announced once, and again only after it has been
+  gone for a while. Up to three notices show at a time, and they wait while the menu is open. None of these
+  reads has run in the real game yet: `UE4SS.log` says which ones work, and **Alerts > Right now** shows "Not
+  readable" for the ones that do not.
 
 ## Install
 
@@ -196,7 +265,12 @@ Lines starting with `[EncostedMenu] battle:` say what the matchup card could rea
 `party readable` or `aim target not readable`. Lines starting with `[EncostedMenu] travel:` do the same for
 the list of unlocked fast travel statues. A line starting with `[EncostedMenu] minimap:` says whether the
 game's map texture could be drawn. Lines starting with `[EncostedMenu] hunt:` say what auto hunt and capture
-could reach, such as `partner attack order accepted` or `sphere throw not available`.
+could reach, such as `partner attack order accepted`, `game navigation readable, walking around obstacles`
+or `sphere throw not available`. Lines starting with
+`[EncostedMenu] steps:` say what step height the game had and what it became, such as
+`player step height raised from 45 to 70 cm`. Lines starting with `[EncostedMenu] dungeons:` say whether the
+dungeon list, your level and the map pins could be reached, such as `dungeon list readable` or
+`player level not readable`.
 
 > [!IMPORTANT]
 > Use it in your own world or in a world you share with friends. Pocketpair prohibits mods on official
@@ -240,19 +314,22 @@ src/EncostedMenu/            the mod, copied as is into the game
                              element chart, party ranking, target picking, Pal names,
                              fast travel points and route planning, hunt and capture logic,
                              Pal spawn areas, terrain grid and path search
-    application/             settings, menu model, per-frame session, matchup advice, hunting
-    ui/                      menu, travel card, trip strip, matchup card, hunt card and minimap drawing, theme
+    application/             settings, menu model, per-frame session, matchup advice, hunting, alerts
+    ui/                      menu, travel card, trip strip, matchup card, hunt card, alert notices and
+                             minimap drawing, theme
     game/                    the only code that talks to the game
     data/destinations.lua    generated from data/destinations.json
     data/pal_names.lua       generated from data/pal_names.json
     data/fast_travel.lua     generated from data/fast_travel.json
     data/pal_spawns.lua      generated from data/pal_spawns.json
     data/terrain.lua         generated from data/terrain.json
+    data/dungeons.lua        generated from data/dungeons.json
 data/destinations.json       merchants and their map coordinates
 data/pal_names.json          internal Pal codes and their English names
 data/fast_travel.json        fast travel points, their names and world positions
 data/pal_spawns.json         where each Pal appears, as spawn areas and Alpha bosses
 data/terrain.json            128 by 128 grid of land, sea and height for the main islands
+data/dungeons.json           dungeon entrance spots and Sealed Realms, used when the game's list is not readable
 tests/                       Lua tests and the fake game they run against
 tools/                       installer, data generator, test runner, screenshot capture
 preview/menu.html            interactive design preview of the menu
@@ -281,6 +358,7 @@ python tools/build_terrain.py
 python tools/build_fast_travel.py
 python tools/build_destinations.py
 python tools/build_pal_names.py
+python tools/build_dungeons.py
 ```
 
 ### Screenshots stay current on their own
@@ -310,8 +388,9 @@ powershell -ExecutionPolicy Bypass -File tools\capture_preview.ps1
 - The 174 fast travel points, with their names and positions, come from the game files as published by
   [Pal Atlas](https://github.com/Nifrendil/pal-atlas) (MIT).
 - Pal spawn areas, Alpha boss positions and the land, sea and height grid are derived from the same Pal Atlas
-  data. `python tools/import_atlas.py <path to a Pal Atlas checkout>` rebuilds `data/pal_names.json`,
-  `data/fast_travel.json`, `data/pal_spawns.json` and `data/terrain.json` from it. The height of a cell is the
+  data, and so are the dungeon entrance spots and Sealed Realms.
+  `python tools/import_atlas.py <path to a Pal Atlas checkout>` rebuilds `data/pal_names.json`,
+  `data/fast_travel.json`, `data/pal_spawns.json`, `data/terrain.json` and `data/dungeons.json` from it. The height of a cell is the
   median height of the things the game places there, so it is an estimate.
 - English Pal names for the matchup card come from [Pal Atlas](https://github.com/Nifrendil/pal-atlas) (MIT).
   They are a fallback: in game the card asks the game for names, elements, equipped skills and the element
@@ -321,6 +400,10 @@ powershell -ExecutionPolicy Bypass -File tools\capture_preview.ps1
 - The world bounds that place the minimap on the map texture come from the game's `DT_WorldMapUIData`, as
   documented by [PalCenter](https://github.com/shanebionic/palcenter). The texture path follows the
   [Palworld Wiki game files guide](https://palworld.wiki.gg/wiki/Game_Files/Guide).
+- Step over ledges changes the same engine setting, `MaxStepHeight`, that movement mods such as
+  [Ultimate Mount Mod](https://www.nexusmods.com/palworld/mods/2258) and
+  [MovementSpeedSettings](https://www.nexusmods.com/palworld/mods/227) expose for mounts. No code or files
+  from those mods are used.
 - Game class and function names were checked against the headers in
   [PalworldModdingKit](https://github.com/localcc/PalworldModdingKit).
 - UE4SS is by the [UE4SS team](https://github.com/UE4SS-RE/RE-UE4SS), with the Palworld build maintained at

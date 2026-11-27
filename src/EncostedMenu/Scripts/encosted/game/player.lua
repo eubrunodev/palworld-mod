@@ -2,12 +2,7 @@ local Unreal = require("encosted.game.unreal")
 
 local Player = {}
 
-local attempt, usable, controller, pawn_of = Unreal.attempt, Unreal.usable, Unreal.controller, Unreal.pawn_of
-
-local function mount_of(pawn)
-    local found = attempt(function() return pawn:GetAttachParentActor() end)
-    return usable(found) and found or nil
-end
+local attempt, controller, pawn_of, mount_of = Unreal.attempt, Unreal.controller, Unreal.pawn_of, Unreal.mount_of
 
 function Player.sample(now)
     local player_controller = controller()

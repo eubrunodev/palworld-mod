@@ -278,6 +278,22 @@
     box-shadow: inset 0 0 0 4px rgba(4, 14, 34, .3), inset 0 0 0 5px rgba(236, 200, 120, .14), 0 14px 40px rgba(0, 0, 0, .45); }
   .matchup.show { display: block; }
   body:not(.closed) .matchup { display: none; }
+  .alerts { position: absolute; right: 21px; top: 30%; width: 352px; display: grid; gap: 9px; z-index: 2; }
+  body:not(.closed) .alerts { display: none; }
+  .alert { position: relative; display: flex; align-items: center; gap: 14px; height: 66px; padding: 0 16px 0 18px; overflow: hidden;
+    background: linear-gradient(180deg, rgba(14, 40, 86, .94), rgba(5, 16, 38, .96)); border: 1px solid var(--gold-line);
+    border-left: 4px solid var(--tone); box-shadow: 0 10px 30px rgba(0, 6, 20, .45); animation: alert-in .35s ease-out; }
+  .alert::after { content: ""; position: absolute; right: 9px; top: 9px; width: 6px; height: 6px; transform: rotate(45deg); background: var(--gold); }
+  .alert .orb { width: 46px; height: 46px; --ring: var(--tone); }
+  .a-text { flex: 1; min-width: 0; }
+  .a-text small { display: block; font: 700 10px/1 var(--display); letter-spacing: .22em; text-transform: uppercase; color: var(--tone); }
+  .a-text b { display: block; margin: 5px 0 6px; font: 800 17px/1 var(--display); letter-spacing: .02em; color: var(--frost);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a-text span { display: block; font: 700 13px/1 var(--body); color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a-timer { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--tone); transform-origin: left;
+    animation: alert-time var(--secs) linear forwards; }
+  @keyframes alert-in { from { opacity: 0; transform: translateX(24px); } }
+  @keyframes alert-time { to { transform: scaleX(0); } }
   .trip { position: absolute; left: 50%; top: 140px; transform: translateX(-50%); display: none; z-index: 2; }
   .trip.show { display: block; }
   body:not(.closed) .trip { display: none; }
@@ -383,6 +399,7 @@
   <div class="quest" id="quest"></div>
   <div class="trip" id="trip"></div>
   <div class="matchup" id="matchup"></div>
+  <div class="alerts" id="alerts"></div>
   <div class="minimap" id="minimap"></div>
   <div class="placing" id="placing"><small>Moving the minimap</small>
     <p>Move the mouse or press the arrow keys</p><p><kbd>Ins</kbd>places it here<kbd>F10</kbd>puts it back</p></div>
@@ -470,6 +487,7 @@ const ICONS = {
   play: '<path d="M7 4.5l12.5 7.5L7 19.5z" fill="currentColor"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+  cave: '<path d="M2.5 20.5h19"/><path d="M4 20.5L9.5 6l3 3.5 2.2-3.5 5.3 14.5"/><path d="M9.2 20.5c0-3.3 1.2-5.5 2.8-5.5s2.8 2.2 2.8 5.5"/>',
 };
 const icon = (name, size = 24, stroke = 1.8, style = "") =>
   `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"${style ? ` style="${style}"` : ""}>${ICONS[name]}</svg>`;
@@ -484,6 +502,7 @@ const CATEGORIES = {
   wandering_merchant: { label: "Wandering Merchant", image: "assets/wandering_merchant.webp", ring: "#f5bb55" },
   fast_travel: { label: "Fast Travel", image: null, ring: "#78c8ff", glyph: "flag" },
   pal: { label: "Pal", image: null, ring: "#48b6ff", glyph: "paw" },
+  dungeon: { label: "Dungeon", image: null, ring: "#84ec70", glyph: "cave" },
 };
 const FILTERS = ["all", ...Object.keys(CATEGORIES)];
 const STATUE_TOTAL = 174;
@@ -534,6 +553,24 @@ POIS.sort((a, b) => a.meters - b.meters);
 const PALS = PAL_AREAS.map(([name, areas]) => ({ name, areas: areas
   .map(([x, y, note, title], index) => locate({ id: `pal:${name}:${index}`, name: title || name, category: "pal", x, y, verified: true, note }))
   .sort((a, b) => a.meters - b.meters) }));
+const PLAYER_LEVEL = 24;
+const REACHES = ["mine", "plus3", "plus5", "any"];
+const REACH_LABELS = { mine: "Up to my level", plus3: "Up to 3 above", plus5: "Up to 5 above", any: "Any level" };
+const REACH_ABOVE = { mine: 0, plus3: 3, plus5: 5, any: Infinity };
+const DUNGEON_TONES = { even: "#84ec70", tough: "#ffaa46", hard: "#ff685c" };
+const DUNGEONS = [
+  ["Grassland Cave", 22, 88, -452, 134], ["Mossy Hollow", 15, 52, -431, 41], ["Rocky Grotto", 24, 101, -409, 205],
+  ["Ember Hollow", 27, 61, -470, 78], ["Frost Cave", 33, 40, -402, 312], ["Sealed Realm (Arsox)", 31, 118, -463, null],
+].map(([title, level, x, y, minutes], index) => {
+  const gap = level - PLAYER_LEVEL, tone = gap <= 0 ? "even" : gap > 5 ? "hard" : "tough";
+  return locate({ id: `dungeon:${index}`, name: `Lv ${level} ${title}`, category: "dungeon", x, y, verified: true,
+    level, gap, ring: DUNGEON_TONES[tone], realm: title.startsWith("Sealed Realm"), minutes });
+}).sort((a, b) => a.meters - b.meters);
+const dungeonsListed = () => DUNGEONS.filter(d => d.gap <= REACH_ABOVE[settings["dungeon.reach"]]);
+const closesText = minutes => minutes >= 60 ? `closes in ${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min` : `closes in ${minutes} min`;
+const dungeonDesc = poi => [poi.realm ? "Sealed Realm" : "Dungeon",
+  poi.gap > 0 ? `${poi.gap} level${poi.gap === 1 ? "" : "s"} above you` : "",
+  poi.minutes ? closesText(poi.minutes) : ""].filter(Boolean).join(", ") + ".";
 const formatDistance = m => m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
 const formatTime = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
@@ -566,8 +603,20 @@ const DEFAULTS = {
   "hud.minimap": true, "minimap.size": "medium", "minimap.range": 500, "minimap.x": 1, "minimap.y": 0,
   "battle.card": true, "battle.source": "auto", "battle.manual_first": "fire", "battle.manual_second": "none",
   "hunt.capture": false, "hunt.range": 40, "hunt.capture_below": 30,
+  "move.step_over": true, "move.step_height": 70,
+  "dungeon.reach": "mine", "dungeon.minimap": true, "dungeon.pins": false,
+  "alerts.rare": true, "alerts.raid": true, "alerts.care": true, "alerts.egg": true,
+  "alerts.rare_range": 150, "alerts.seconds": 8,
 };
+const ALERT_RANGES = [50, 100, 150, 250], ALERT_SECONDS = [5, 8, 12, 20];
+const ALERT_SAMPLES = [
+  { kind: "rare", tone: "#ecc878", glyph: "star", image: "assets/pal_example.webp", title: "Lucky Pal", name: "Lamball Lv 12", detail: "42 m NE" },
+  { kind: "raid", tone: "#e2503f", glyph: "shield", title: "Base under attack", name: "Base 1", detail: "Raid on the way - 1.2 km SE" },
+  { kind: "care", tone: "#6ee7a0", glyph: "heart", image: "assets/pal_example.webp", title: "Worker needs care", name: "Chikipi", detail: "Hungry - Base 1" },
+  { kind: "egg", tone: "#78c8ff", glyph: "egg", image: "assets/pal_example.webp", title: "Egg ready", name: "Foxparks", detail: "Base 1" },
+];
 const HUNT_RANGE = { min: 20, max: 100, step: 10 }, HUNT_WEAK = { min: 10, max: 50, step: 10 };
+const STEP_HEIGHTS = [50, 60, 70, 80, 90, 100];
 const HUNT_DEMO = { name: "Lamball Lv 3", meters: 8, health: 42, spheres: 7 };
 const stepWithin = (value, step, limits) => Math.max(limits.min, Math.min(limits.max, value + step * limits.step));
 const HEIGHT = { min: 20, max: 150, step: 10 };
@@ -577,8 +626,9 @@ const $ = id => document.getElementById(id);
 
 const chosenPal = () => PALS.find(p => p.name === settings["pilot.pal"]) || PALS[0];
 const listed = () => settings["pilot.category"] === "pal" ? chosenPal().areas
+  : settings["pilot.category"] === "dungeon" ? dungeonsListed()
   : POIS.filter(p => settings["pilot.category"] === "all" ? p.category !== "fast_travel" : p.category === settings["pilot.category"]);
-const destination = () => [...POIS, ...chosenPal().areas].find(p => p.id === settings["pilot.destination"]) || listed()[0];
+const destination = () => [...POIS, ...chosenPal().areas, ...DUNGEONS].find(p => p.id === settings["pilot.destination"]) || listed()[0];
 const cycle = (values, current, step) => values[(values.indexOf(current) + step + values.length) % values.length];
 const statues = () => POIS.filter(p => p.category === "fast_travel");
 const metersBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * METERS_PER_MAP_UNIT;
@@ -677,6 +727,21 @@ function palPickerItems() {
   ];
 }
 
+const reachChoice = () => ({ kind: "choice", glyph: "swords", label: "Dungeon level",
+  desc: `Compared with your level, ${PLAYER_LEVEL}.`, value: REACH_LABELS[settings["dungeon.reach"]],
+  change: step => { settings["dungeon.reach"] = cycle(REACHES, settings["dungeon.reach"], step); } });
+
+function dungeonPickerItems() {
+  if (settings["pilot.category"] !== "dungeon") return [];
+  const open = dungeonsListed().length;
+  return [
+    reachChoice(),
+    { kind: "info", glyph: "star", label: "Your level", value: String(PLAYER_LEVEL), note: "" },
+    { kind: "info", glyph: "cave", label: "Open now", value: `${open} of ${DUNGEONS.length}`, note: "for you" },
+    ...(open ? [] : [{ kind: "info", glyph: "search", label: "Nearest", value: "None at this level", note: "" }]),
+  ];
+}
+
 function autopilotItems() {
   const running = ui.remaining !== null || Boolean(ui.trip), target = destination();
   const mode = settings["pilot.mode"], plan = route(target);
@@ -689,8 +754,10 @@ function autopilotItems() {
       change: clearAfter(step => { settings["pilot.category"] = cycle(FILTERS, settings["pilot.category"], step); }),
       set: clearAfter(value => { settings["pilot.category"] = value; }) },
     ...palPickerItems(),
+    ...dungeonPickerItems(),
     ...listed().slice(0, 5).map(poi => ({ kind: "dest", poi, chosen: poi === target,
-      desc: poi.unlocked === false ? "Not unlocked yet. Walk there once to unlock it."
+      desc: poi.category === "dungeon" ? dungeonDesc(poi)
+        : poi.unlocked === false ? "Not unlocked yet. Walk there once to unlock it."
         : poi.note ? `${poi.note}. Press → to go to this one.`
         : poi.verified ? `${CATEGORIES[poi.category].label}. Press → to pick this one.` : "Unverified spot: guides disagree on where this one stands.",
       change: () => { const moving = running || ui.trip; settings["pilot.destination"] = poi.id;
@@ -751,6 +818,11 @@ const PAGES = [
       { kind: "choice", glyph: "heart", label: "Capture below", desc: "Throws a sphere once the wild Pal is under this much health.",
         value: `${settings["hunt.capture_below"]}%`,
         change: step => { settings["hunt.capture_below"] = stepWithin(settings["hunt.capture_below"], step, HUNT_WEAK); } },
+      heading("Movement"),
+      toggle("move.step_over", "boot", "Step over ledges", "You and the Pal you ride walk over small steps instead of stopping at them."),
+      { kind: "choice", glyph: "jump", label: "Step height", desc: "The tallest ledge walked over without a jump.",
+        value: `${settings["move.step_height"]} cm`,
+        change: step => { settings["move.step_height"] = cycle(STEP_HEIGHTS, settings["move.step_height"], step); } },
       heading("Errands"),
       locked("bag", "Pick up drops", "Collects what lies on the ground around you."),
       locked("run", "Auto run", "Keeps moving forward until you press the key again."),
@@ -771,16 +843,34 @@ const PAGES = [
       { kind: "choice", glyph: "compass", label: "Minimap zoom", desc: "How far around you it shows.",
         value: formatDistance(settings["minimap.range"]),
         change: step => { settings["minimap.range"] = cycle(MINIMAP_RANGES, settings["minimap.range"], step); } },
+      heading("Dungeons"),
+      reachChoice(),
+      toggle("dungeon.minimap", "radar", "On the minimap", "Marks the open dungeons at your level on the minimap."),
+      toggle("dungeon.pins", "pin", "Pin on game map", "Puts a pin on the game's own map at each open dungeon at your level, and takes it off when it closes."),
       heading("Coming soon"),
       locked("pin", "Map markers", "Merchants, Alphas, effigies and eggs on the map."),
     ] },
-  { id: "alerts", glyph: "bell", label: "Alerts", idle: "Notices that read what the game already knows. They never change it.",
+  { id: "alerts", glyph: "bell", label: "Alerts", idle: "Notices on the right of the screen while you play. They read what the game already knows and never change it.",
     items: () => [
-      heading("Coming soon"),
-      locked("star", "Rare Pal nearby", "Lucky and Alpha Pals that show up near you."),
-      locked("shield", "Base under attack", "Warns you even when you are far away."),
-      locked("heart", "Worker needs care", "Sick, hungry or stressed workers."),
-      locked("egg", "Egg ready", "When an incubator finishes."),
+      heading("Notify me"),
+      toggle("alerts.rare", "star", "Rare Pal nearby", "Lucky, Alpha and Predator Pals close to you."),
+      toggle("alerts.raid", "shield", "Base under attack", "Raids and enemies inside any of your bases."),
+      toggle("alerts.care", "heart", "Worker needs care", "Sick, hurt, hungry or stressed workers."),
+      toggle("alerts.egg", "egg", "Egg ready", "When an incubator finishes hatching."),
+      { kind: "choice", glyph: "search", label: "Rare Pal range", desc: "How far around you it looks.",
+        value: `${settings["alerts.rare_range"]} m`,
+        change: step => { settings["alerts.rare_range"] = cycle(ALERT_RANGES, settings["alerts.rare_range"], step); } },
+      { kind: "choice", glyph: "hourglass", label: "Show for", desc: "How long each notice stays on screen.",
+        value: `${settings["alerts.seconds"]} s`,
+        change: step => { settings["alerts.seconds"] = cycle(ALERT_SECONDS, settings["alerts.seconds"], step); } },
+      heading("Right now"),
+      { kind: "info", glyph: "star", label: "Rare Pals", value: settings["alerts.rare"] ? "Lucky Lamball" : "Off",
+        note: settings["alerts.rare"] ? "42 m NE" : "" },
+      { kind: "info", glyph: "shield", label: "Bases", value: settings["alerts.raid"] ? "All quiet" : "Off", note: "" },
+      { kind: "info", glyph: "heart", label: "Workers", value: settings["alerts.care"] ? "1 need care" : "Off", note: "" },
+      { kind: "info", glyph: "egg", label: "Eggs", value: settings["alerts.egg"] ? "2 ready" : "Off", note: "" },
+      { kind: "action", glyph: "bell", label: "Test notices", desc: "Closes the menu and shows a sample of each notice that is on.",
+        change: () => testAlerts() },
     ] },
   { id: "base", glyph: "castle", label: "Base", idle: "How your bases are doing, without walking there.",
     items: () => [
@@ -823,8 +913,9 @@ function itemHtml(item, index, focused) {
   }
   if (item.kind === "dest") {
     const poi = item.poi, category = CATEGORIES[poi.category];
-    const mark = poi.unlocked === false ? '<i class="q" title="Not unlocked yet">!</i>' : poi.verified ? "" : '<i class="q" title="Unverified spot">?</i>';
-    return slot(index, focused, `<div class="row dest${item.chosen ? " chosen" : ""}">${orb(category.image, category.ring, 18, category.glyph)}
+    const mark = poi.gap > 0 ? `<i class="q" style="background:${poi.ring}" title="Above your level">!</i>`
+      : poi.unlocked === false ? '<i class="q" title="Not unlocked yet">!</i>' : poi.verified ? "" : '<i class="q" title="Unverified spot">?</i>';
+    return slot(index, focused, `<div class="row dest${item.chosen ? " chosen" : ""}">${orb(category.image, poi.ring || category.ring, 18, category.glyph)}
       <span class="lbl">${poi.name}${mark}</span>
       <span class="far">${icon("needle", 18, 0, `transform:rotate(${poi.bearing}deg)`)}${formatDistance(poi.meters)}<small>${poi.cardinal}</small></span></div>`);
   }
@@ -1011,7 +1102,7 @@ function minimapBox() {
   return { size, margin, roomX, roomY, left: margin + settings["minimap.x"] * roomX, top: margin + settings["minimap.y"] * roomY };
 }
 function minimapTarget() {
-  return ui.remaining !== null || ui.trip ? leg().target : POIS.find(p => p.id === settings["pilot.destination"]);
+  return ui.remaining !== null || ui.trip ? leg().target : [...POIS, ...DUNGEONS].find(p => p.id === settings["pilot.destination"]);
 }
 function minimapHtml() {
   const size = minimapBox().size, half = size / 2, reach = settings["minimap.range"] / METERS_PER_MAP_UNIT;
@@ -1025,6 +1116,12 @@ function minimapHtml() {
     const [x, y] = spot(poi.x, poi.y);
     if (x < 0 || y < 0 || x > size || y > size) continue;
     marks += `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})" fill="${CATEGORIES[poi.category].ring}" stroke="#1a1004" stroke-width="1.5"/>`;
+  }
+  for (const poi of settings["dungeon.minimap"] ? dungeonsListed() : []) {
+    if (poi === target) continue;
+    const [x, y] = spot(poi.x, poi.y);
+    if (x < 0 || y < 0 || x > size || y > size) continue;
+    marks += `<path d="M${x} ${y - 7}L${x + 6.5} ${y + 5}H${x - 6.5}z" fill="${poi.ring}" stroke="#1a1004" stroke-width="1.5" stroke-linejoin="round"/>`;
   }
   let heading = 35;
   if (target) {
@@ -1110,6 +1207,33 @@ window.addEventListener("pointerup", () => {
 });
 
 let heraldTimer = 0;
+let alertTimer = null, alertQueue = [];
+function placeAlerts() {
+  const screen = $("screen"), stack = $("alerts"), map = $("minimap");
+  let top = screen.offsetHeight * 0.3;
+  if (map.classList.contains("show")) {
+    const left = screen.offsetWidth - 21 - stack.offsetWidth;
+    const mapLeft = map.offsetLeft, mapTop = map.offsetTop, mapBottom = mapTop + map.offsetHeight;
+    if (mapLeft < left + stack.offsetWidth && mapLeft + map.offsetWidth > left && mapTop < top + stack.offsetHeight && mapBottom > top)
+      top = mapBottom + 10;
+  }
+  stack.style.top = `${top}px`;
+}
+function showAlerts() {
+  const seconds = settings["alerts.seconds"], batch = alertQueue.splice(0, 3);
+  $("alerts").innerHTML = batch.map(sample => `<div class="alert" style="--tone:${sample.tone};--secs:${seconds}s">
+    ${orb(sample.image, sample.tone, 22, sample.glyph)}
+    <div class="a-text"><small>${sample.title}</small><b>${sample.name}</b><span>${sample.detail}</span></div><i class="a-timer"></i></div>`).join("");
+  placeAlerts();
+  clearTimeout(alertTimer);
+  if (batch.length) alertTimer = setTimeout(showAlerts, seconds * 1000);
+}
+function testAlerts() {
+  alertQueue = ALERT_SAMPLES.filter(sample => settings[`alerts.${sample.kind}`]);
+  document.body.classList.add("closed");
+  showAlerts();
+}
+
 function herald(text) {
   $("herald").textContent = text;
   $("herald").classList.add("show");
@@ -1303,11 +1427,14 @@ if (params.get("hunt")) {
   ui.hunting = true;
   settings["hunt.capture"] = params.get("hunt") === "capture";
 }
+if (params.get("show") === "dungeon") settings["pilot.category"] = "dungeon";
+if (REACHES.includes(params.get("reach"))) settings["dungeon.reach"] = params.get("reach");
 if (params.get("menu") === "closed") document.body.classList.add("closed");
 if (params.get("minimap") === "off") settings["hud.minimap"] = false;
 if (params.get("minimap") === "move") startPlacing();
 fit();
 render(true);
+if (params.get("alerts") === "test") testAlerts();
 </script>
 </body>
 </html>

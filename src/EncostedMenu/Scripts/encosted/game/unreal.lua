@@ -86,4 +86,9 @@ function Unreal.pawn_of(player_controller)
     return Unreal.usable(found) and found or nil
 end
 
+function Unreal.mount_of(pawn)
+    local found = Unreal.attempt(function() return pawn:GetAttachParentActor() end)
+    return Unreal.usable(found) and found or nil
+end
+
 return Unreal

@@ -18,6 +18,7 @@ local SOURCE_HINTS = {
 }
 local SOURCE_WAITING = { auto = "Look at a Pal", aim = "Aim at a Pal", view = "Look at a Pal" }
 local SIZE_LABELS = { small = "Small", medium = "Medium", large = "Large" }
+local REACH_LABELS = { mine = "Up to my level", plus3 = "Up to 3 above", plus5 = "Up to 5 above", any = "Any level" }
 local DESTINATION_ROWS = 6
 local HEIGHT_MIN, HEIGHT_MAX, HEIGHT_STEP = 20, 150, 10
 local HINTS = "Up/Down select   Left/Right change   PgUp/PgDn page   Insert close"
@@ -86,6 +87,8 @@ local function destination_rows(menu, context, category)
             cardinal = cardinal,
             value_text = detail,
             warning = entry.warning or (not entry.verified and "unverified spot" or nil),
+            seal = entry.seal,
+            detail = entry.detail,
             description = entry.note,
             marked = context.destination ~= nil and context.destination.id == entry.id,
             icon = entry.icon,
@@ -166,6 +169,65 @@ local function pal_picker_items(menu, category)
     }
 end
 
+local function reach_item(menu)
+    local settings, dungeons = menu.settings, menu.dungeons
+    local level = dungeons and dungeons.player_level
+    local reach = settings:get("dungeon.reach")
+    local item = {
+        kind = "choice",
+        label = "Dungeon level",
+        description = level and string.format("Compared with your level, %d", level)
+            or "Your level is not readable yet, so every dungeon is listed",
+        value_text = REACH_LABELS[reach] or reach,
+        change = function(step)
+            settings:set("dungeon.reach", cycle(Settings.choices("dungeon.reach"), reach, step))
+            menu.changed()
+        end,
+    }
+    return item
+end
+
+local function dungeon_count_text(dungeons, reach)
+    local summary = dungeons:summary(reach)
+    if not summary then
+        return "Not readable, known spots"
+    end
+    return string.format("%d of %d for you", summary.fitting, summary.open)
+end
+
+local function dungeon_picker_items(menu, category)
+    local dungeons = menu.dungeons
+    if not dungeons or category ~= dungeons.CATEGORY then
+        return {}
+    end
+    local level = dungeons.player_level
+    local items = {
+        reach_item(menu),
+        info("Your level", level and tostring(level) or "Not readable"),
+        info("Open now", dungeon_count_text(dungeons, menu.settings:get("dungeon.reach"))),
+    }
+    if #menu.catalog:in_category(category) == 0 then
+        items[#items + 1] = info("Nearest", "None at this level")
+    end
+    return items
+end
+
+local function dungeon_map_items(menu)
+    if not menu.dungeons then
+        return {}
+    end
+    local reach = reach_item(menu)
+    reach.section = "Dungeons"
+    return {
+        reach,
+        toggle(menu, "dungeon.minimap", "On the minimap", "Marks the open dungeons at your level on the minimap"),
+        toggle(
+            menu, "dungeon.pins", "Pin on the game map",
+            "Puts a pin on the game's own map at each open dungeon at your level, and takes it off when it closes"
+        ),
+    }
+end
+
 local function autopilot_items(menu)
     local settings, context = menu.settings, menu.context()
     local category = settings:get("pilot.category")
@@ -197,6 +259,9 @@ local function autopilot_items(menu)
         },
     }
     for _, row in ipairs(pal_picker_items(menu, category)) do
+        items[#items + 1] = row
+    end
+    for _, row in ipairs(dungeon_picker_items(menu, category)) do
         items[#items + 1] = row
     end
     for _, row in ipairs(destination_rows(menu, context, category)) do
@@ -253,6 +318,37 @@ local function setting_choice(menu, key, label, description, value_text)
     }
 end
 
+local function step_hint(stride)
+    if stride and stride.status == "failed" then
+        return "Not available in this game version. See UE4SS.log"
+    end
+    if stride and stride.status == "kept" then
+        return string.format("The game already allows %d cm for this character", math.floor(stride.original + 0.5))
+    end
+    if stride and stride.original then
+        return string.format(
+            "The tallest ledge walked over without a jump. The game's own is %d cm", math.floor(stride.original + 0.5)
+        )
+    end
+    return "The tallest ledge walked over without a jump"
+end
+
+local function step_over_item(menu)
+    local item = toggle(
+        menu, "move.step_over", "Step over ledges",
+        "You and the Pal you ride walk over small steps instead of stopping at them"
+    )
+    item.section = "Movement"
+    return item
+end
+
+local function step_height_item(menu)
+    return setting_choice(
+        menu, "move.step_height", "Step height", step_hint(menu.context().stride),
+        string.format("%d cm", menu.settings:get("move.step_height"))
+    )
+end
+
 local function battle_items(menu)
     local settings, context = menu.settings, menu.context()
     local source = settings:get("battle.source")
@@ -303,7 +399,7 @@ local PAGES = {
         id = "automation",
         label = "Automation",
         subtitle = "Repetitive tasks done for you, using what you already have.",
-        about = "Auto hunt walks to wild Pals near where you turned it on and tells your partner to attack. It skips Alpha Pals and Pals more than 5 levels above your partner, and stops when your health is low. Capture weakened presses the game's own throw button: every throw uses one of your spheres and the normal catch odds. Without auto hunt it throws at the Pal under your crosshair.",
+        about = "Auto hunt walks to wild Pals near where you turned it on and tells your partner to attack. It follows the game's own paths around walls and water, picks the Pal with the shortest walk, backs out of deep water and stays off ledges. It skips Alpha Pals, Pals standing next to one and Pals more than 5 levels above your partner, and stops when your health is low. Capture weakened presses the game's own throw button: every throw uses one of your spheres and the normal catch odds. Without auto hunt it throws at the Pal under your crosshair.",
         build = function(menu)
             local settings = menu.settings
             local range, below = settings:get("hunt.range"), settings:get("hunt.capture_below")
@@ -339,6 +435,8 @@ local PAGES = {
                         menu.changed()
                     end,
                 },
+                step_over_item(menu),
+                step_height_item(menu),
                 planned("Pick up nearby drops", "Collects what is on the ground around you"),
                 planned("Auto run", "Keeps moving forward until you press the key again"),
             }
@@ -354,7 +452,7 @@ local PAGES = {
             local card = toggle(menu, "hud.target_card", "Target card", "Shows who you are heading to, with distance and time")
             local minimap = toggle(menu, "hud.minimap", "Minimap", "A small map of where you are, with your heading and the destinations nearby")
             card.section, minimap.section = "On screen", "Minimap"
-            return {
+            local rows = {
                 card,
                 toggle(menu, "hud.arrow", "Direction arrow", "Points to the destination from the camera"),
                 toggle(menu, "hud.coordinates", "Show coordinates", "Your map position in a screen corner"),
@@ -375,21 +473,56 @@ local PAGES = {
                     menu, "minimap.range", "Minimap zoom", "How far around you it shows",
                     Format.distance(settings:get("minimap.range"))
                 ),
-                planned("Map markers", "Merchants, Alpha bosses, effigies and eggs on the map"),
             }
+            for _, row in ipairs(dungeon_map_items(menu)) do
+                rows[#rows + 1] = row
+            end
+            rows[#rows + 1] = planned("Map markers", "Merchants, Alpha bosses, effigies and eggs on the map")
+            return rows
         end,
     },
     {
         id = "alerts",
         label = "Alerts",
         subtitle = "On-screen notices. They inform, they never change the game.",
-        about = "Alerts will read what the game already knows and tell you right away.",
-        build = function()
+        about = "Notices show on the right of the screen while you play, with this menu closed. Rare Pals are the ones loaded around you. Bases, workers and eggs are read from all your bases, wherever you are.",
+        build = function(menu)
+            local settings = menu.settings
+            local status = menu.alerts and menu.alerts:status() or {}
+            local rare = toggle(menu, "alerts.rare", "Rare Pal nearby", "Lucky, Alpha and Predator Pals close to you")
+            local range = setting_choice(
+                menu, "alerts.rare_range", "Rare Pal range", "How far around you it looks",
+                string.format("%d m", settings:get("alerts.rare_range"))
+            )
+            local now = info("Rare Pals", status.rare or "Off")
+            rare.section, now.section = "Notify me", "Right now"
             return {
-                planned("Rare Pal nearby", "Notifies when a Lucky or an Alpha shows up"),
-                planned("Base under attack", "Notifies even when you are far away"),
-                planned("Worker sick, hungry or stressed", "Tells you which Pal and which base"),
-                planned("Egg ready", "Notifies when the incubator finishes"),
+                rare,
+                toggle(menu, "alerts.raid", "Base under attack", "Raids and enemies inside any of your bases"),
+                toggle(menu, "alerts.care", "Worker needs care", "Sick, hurt, hungry or stressed workers"),
+                toggle(menu, "alerts.egg", "Egg ready", "When an incubator finishes hatching"),
+                range,
+                setting_choice(
+                    menu, "alerts.seconds", "Show for", "How long each notice stays on screen",
+                    string.format("%d s", settings:get("alerts.seconds"))
+                ),
+                now,
+                info("Bases", status.raid or "Off"),
+                info("Workers", status.care or "Off"),
+                info("Eggs", status.egg or "Off"),
+                {
+                    kind = "action",
+                    label = "Test notices",
+                    description = "Closes the menu and shows a sample of each notice that is on",
+                    change = function()
+                        if menu.alerts then
+                            menu.alerts:demo()
+                        end
+                        if menu:is_open() then
+                            menu:toggle()
+                        end
+                    end,
+                },
             }
         end,
     },
@@ -439,6 +572,8 @@ function Menu.new(deps)
     self.settings = deps.settings
     self.catalog = deps.catalog
     self.spawns = deps.spawns
+    self.dungeons = deps.dungeons
+    self.alerts = deps.alerts
     self.context = deps.context
     self.select_destination = deps.select_destination
     self.toggle_autopilot = deps.toggle_autopilot

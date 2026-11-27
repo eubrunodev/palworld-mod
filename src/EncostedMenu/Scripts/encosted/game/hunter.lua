@@ -1,4 +1,5 @@
 local Unreal = require("encosted.game.unreal")
+local Ground = require("encosted.game.ground")
 local Journal = require("encosted.game.journal")
 local Pals = require("encosted.game.pals")
 
@@ -15,12 +16,20 @@ local DEFAULT_STANCE = 0
 local CENSUS_INTERVAL = 1.0
 local VITALS_INTERVAL = 0.5
 local AIM_INTERVAL = 0.2
+local BODY_INTERVAL = 0.1
+local FEEL_INTERVAL = 0.2
+local ROUTE_INTERVAL = 0.1
+local ROUTE_REUSE = 0.3
 local RETRY_INTERVAL = 30.0
 local LIFT_PER_METER = 0.25
 local LARGEST_LIFT = 6.0
 local METER = 100.0
 
-local state = { actors = {} }
+local function blank()
+    return { actors = {}, routes = {} }
+end
+
+local state = blank()
 local field = {}
 local capturable = {}
 local direct_orders = true
@@ -148,6 +157,41 @@ local function refresh(key)
     end
 end
 
+local function plan(controller, pawn, origin, keys, now)
+    if not due(state.routed_at, now, ROUTE_INTERVAL) then
+        return
+    end
+    for _, key in ipairs(keys) do
+        local known, actor = state.routes[key], state.actors[key]
+        if usable(actor) and (not known or now < known.at or now - known.at >= ROUTE_REUSE) then
+            local goal = location_of(actor)
+            if goal then
+                state.routed_at = now
+                local route = Ground.route(controller, pawn, origin, goal, now)
+                if route then
+                    route.at = now
+                    state.routes[key] = route
+                end
+                return
+            end
+        end
+    end
+end
+
+local function survey(controller, pawn, origin, request, now)
+    if due(state.body_at, now, BODY_INTERVAL) then
+        state.body_at = now
+        state.wet, state.swimming, state.falling = Ground.body(controller, pawn)
+    end
+    if request.routes then
+        plan(controller, pawn, origin, request.routes, now)
+    end
+    if request.feel and due(state.feel_at, now, FEEL_INTERVAL) then
+        state.feel_at = now
+        state.footing = Ground.footing(pawn, origin, request.feel, now)
+    end
+end
+
 local function read_partner(controller, now)
     local holder = Pals.holder(controller, now)
     if not holder then
@@ -239,18 +283,27 @@ local function scan(now, request)
     local pawn = controller and Unreal.pawn_of(controller)
     local origin = pawn and location_of(pawn)
     if not origin then
-        state = { actors = {} }
+        state = blank()
         return nil
     end
     if not request.census then
         if state.prey then
-            state.prey, state.actors, state.census_at = nil, {}, nil
+            state.prey, state.actors, state.routes, state.census_at = nil, {}, {}, nil
+            state.footing, state.wet, state.swimming, state.falling = nil, nil, nil, nil
         end
-    elseif due(state.census_at, now, CENSUS_INTERVAL) then
-        state.census_at = now
-        state.prey, state.actors = census(controller, pawn, origin, request.reach, now)
-    elseif request.focus then
-        refresh(request.focus)
+    else
+        if due(state.census_at, now, CENSUS_INTERVAL) then
+            state.census_at = now
+            state.prey, state.actors = census(controller, pawn, origin, request.reach, now)
+            for key in pairs(state.routes) do
+                if not state.actors[key] then
+                    state.routes[key] = nil
+                end
+            end
+        elseif request.focus then
+            refresh(request.focus)
+        end
+        survey(controller, pawn, origin, request, now)
     end
     if due(state.vitals_at, now, VITALS_INTERVAL) then
         state.vitals_at = now
@@ -274,13 +327,15 @@ local function scan(now, request)
     end
     field.prey, field.partner, field.health = state.prey, state.partner, state.health
     field.spheres, field.aimed, field.thrower = state.spheres, state.aimed, thrower
+    field.routes = request.census and Ground.routing(now) and state.routes or nil
+    field.footing, field.wet, field.swimming, field.falling = state.footing, state.wet, state.swimming, state.falling
     return field
 end
 
 function Hunter.sample(now, request)
     if not request then
         if state.vitals_at then
-            state = { actors = {} }
+            state = blank()
         end
         return nil
     end

@@ -15,14 +15,17 @@ $Shots = @(
     @{ Name = "travel"; State = "travel=flying&menu=closed" },
     @{ Name = "battle"; State = "page=battle" },
     @{ Name = "trip"; State = "trip=wait&menu=closed" },
-    @{ Name = "hunt"; State = "hunt=capture&menu=closed" }
+    @{ Name = "hunt"; State = "hunt=capture&menu=closed" },
+    @{ Name = "dungeons"; State = "show=dungeon&reach=plus3" },
+    @{ Name = "alerts"; State = "alerts=test" }
 )
 $Crops = @(
     @{ Name = "travel-card"; From = "travel"; X = 566; Y = 0; Width = 540; Height = 140 },
     @{ Name = "matchup-card"; From = "travel"; X = 9; Y = 206; Width = 314; Height = 330 },
     @{ Name = "trip-strip"; From = "trip"; X = 462; Y = 128; Width = 748; Height = 118 },
     @{ Name = "minimap"; From = "travel"; X = 1426; Y = 9; Width = 238; Height = 260 },
-    @{ Name = "hunt-card"; From = "hunt"; X = 566; Y = 0; Width = 540; Height = 140 }
+    @{ Name = "hunt-card"; From = "hunt"; X = 566; Y = 0; Width = 540; Height = 140 },
+    @{ Name = "alert-cards"; From = "alerts"; X = 1290; Y = 272; Width = 372; Height = 236 }
 )
 $Browsers = @(
     "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",

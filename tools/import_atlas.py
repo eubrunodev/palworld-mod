@@ -24,6 +24,12 @@ GROUND_LAYERS = {
 }
 IDENTIFIER = re.compile(r"^[A-Za-z0-9_]+$")
 LEVEL = re.compile(r"Lv\s*(\d+)")
+DUNGEON_REGIONS = {
+    "Grass1": "Grassland", "Forest": "Forest", "Desert": "Desert", "Snow": "Snowfield", "Volcano": "Volcano",
+    "Sakura": "Sakurajima", "Viking": "Northern", "Viking_B": "Northern", "Skyland": "Sky Island",
+    "Yakushima": "Yakushima",
+}
+DUNGEON_MARKER = re.compile(r"^BP_DungeonPortalMarker(?:_(\w+?))?(?:V2)?_C_UAID_([A-Za-z0-9_]+)$")
 
 
 def load(path: Path):
@@ -116,6 +122,29 @@ def pal_spawns(zones: list[dict], pois: list[dict], codes: dict[str, str], names
     return species
 
 
+def dungeons(pois: list[dict], names: dict[str, str]) -> list[dict]:
+    by_lower = {code.lower(): code for code in names}
+    spots = []
+    for poi in pois:
+        layer = poi.get("layerId")
+        if poi.get("mapId") != "palpagos" or layer not in ("dungeon", "sealed_realm"):
+            continue
+        position = {"x": round(poi["x"], 1), "y": round(poi["y"], 1), "z": round(poi["z"], 1)}
+        if layer == "dungeon":
+            match = DUNGEON_MARKER.match(str(poi["id"]))
+            if not match:
+                raise SystemExit(f"odd dungeon marker {poi['id']!r}")
+            region = DUNGEON_REGIONS.get(match.group(1) or "")
+            spots.append({"id": "cave_" + match.group(2), "kind": "cave", **({"region": region} if region else {}), **position})
+            continue
+        base = re.sub(r"^boss_", "", str(poi.get("palId", "")), flags=re.IGNORECASE)
+        code = by_lower.get(base.lower())
+        if not code or not IDENTIFIER.match(code):
+            raise SystemExit(f"sealed realm without a Pal code: {poi.get('name')!r}")
+        spots.append({"id": "realm_" + code, "kind": "sealed_realm", "boss": code, **position})
+    return sorted(spots, key=lambda spot: (spot["kind"], spot["id"].lower()))
+
+
 def terrain(zones: list[dict], pois: list[dict]) -> dict:
     cell = (MAIN["max_x"] - MAIN["min_x"]) / GRID
 
@@ -206,6 +235,12 @@ def main() -> int:
         "source": f"{ATLAS}, public/data/spawn-zones.json and pois.json, spawn zones merged into areas, world coordinates",
         "area_size": AREA_SIZE,
         "species": species,
+    })
+    spots = dungeons(pois, names)
+    save("dungeons.json", {
+        "version": 1,
+        "source": f"{ATLAS}, public/data/pois.json, dungeon entrance markers and Sealed Realms extracted from the game files, world coordinates",
+        "spots": spots,
     })
     grid = terrain(zones, pois)
     save("terrain.json", {

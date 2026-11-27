@@ -12,11 +12,13 @@ Hunting.WEAK = { min = 10, max = 50, step = 10 }
 
 local METER = Geometry.WORLD_UNITS_PER_METER
 local CENSUS_REACH = 2.5
+local LARGEST_EFFORT = 5.0
 local NOTICE_SECONDS = 6.0
 local STOP_MESSAGES = {
     low_health = "Auto hunt stopped: your health is low",
     no_partner = "Auto hunt stopped: send out your partner Pal",
     mounted = "Auto hunt stopped: you are riding a Pal",
+    deep_water = "Auto hunt stopped: you are in deep water",
 }
 local CAPTURE_MESSAGES = {
     empty = "Out of Pal Spheres",
@@ -25,9 +27,13 @@ local CAPTURE_MESSAGES = {
 local NO_THROWER = "Capture weakened cannot throw spheres with this UE4SS build. See UE4SS.log"
 local HEADINGS = {
     search = "AUTO HUNT - SEARCHING",
+    survey = "AUTO HUNT - SEARCHING",
     approach = "AUTO HUNT - CLOSING IN",
     fight = "AUTO HUNT - PARTNER FIGHTING",
+    retreat = "AUTO HUNT - LEAVING THE WATER",
 }
+local AROUND = "AUTO HUNT - GOING AROUND"
+local AROUND_MODES = { swerve = true, detour = true }
 
 local function clamp(value, limits)
     return math.max(limits.min, math.min(limits.max, value))
@@ -40,6 +46,7 @@ function Hunting.new(deps)
     self.notify = deps.notify or function() end
     self.hunt = deps.hunt or Hunt.new()
     self.capture = deps.capture or Capture.new()
+    self.terrain = deps.terrain
     self.wanted = {}
     self.resting = true
     return self
@@ -67,6 +74,7 @@ function Hunting:stop()
     end
     self.hunt:stop("stopped")
     self.dismissed = true
+    self.asking_routes, self.asking_feel = nil, nil
     return true
 end
 
@@ -97,7 +105,24 @@ function Hunting:request()
     request.reach = hunting and self:radius() * METER * CENSUS_REACH or nil
     request.aim = capturing and not hunting
     request.spheres = capturing
+    request.routes = hunting and self.asking_routes or nil
+    request.feel = hunting and self.asking_feel or nil
     return request
+end
+
+function Hunting:effort()
+    local terrain = self.terrain
+    if not terrain or terrain.size == 0 then
+        return nil
+    end
+    self.weigh = self.weigh or function(from, to)
+        local length = Geometry.distance(from.x, from.y, to.x, to.y)
+        if length <= 0.0 then
+            return 1.0
+        end
+        return math.min(LARGEST_EFFORT, terrain:line_effort(from, to) / length)
+    end
+    return self.weigh
 end
 
 function Hunting:survey(field)
@@ -116,7 +141,8 @@ function Hunting:card(outcome, field, throwing)
     if not prey then
         details[1] = string.format("Within %d m", self:radius())
     else
-        details[1] = Format.distance(outcome.distance / METER)
+        local walking = outcome.phase == "approach" and outcome.travel or outcome.distance
+        details[1] = Format.distance(walking / METER)
         if prey.hp then
             details[2] = string.format("Health %d%%", math.floor(prey.hp * 100.0 + 0.5))
         end
@@ -133,6 +159,8 @@ function Hunting:card(outcome, field, throwing)
         card.heading = "AUTO HUNT - CAPTURING"
     elseif throwing then
         card.heading = "AUTO HUNT - THROWING SPHERE"
+    elseif outcome.phase == "approach" and (AROUND_MODES[outcome.mode] or outcome.blocked) then
+        card.heading = AROUND
     end
     local name = prey.name or self.paldex:name(prey.id)
     card.name = prey.level and string.format("%s Lv %d", name, math.floor(prey.level)) or name
@@ -143,6 +171,7 @@ function Hunting:card(outcome, field, throwing)
 end
 
 function Hunting:pursue(sample, field)
+    self.asking_routes, self.asking_feel = nil, nil
     if not sample then
         self.hunt:stop("no_player")
         return nil, nil, { stand_down = true }
@@ -155,7 +184,9 @@ function Hunting:pursue(sample, field)
     local outcome = self.hunt:update(sample, self:survey(field), {
         radius = self:radius() * METER,
         jump = self.settings:get("pilot.jump"),
+        effort = self:effort(),
     })
+    self.asking_routes, self.asking_feel = outcome.routes, outcome.feel
     if outcome.finished then
         self.notify(STOP_MESSAGES[outcome.finished] or "Auto hunt off", NOTICE_SECONDS)
         return nil, nil, { stand_down = true }
@@ -164,7 +195,7 @@ function Hunting:pursue(sample, field)
     if not prey then
         return outcome
     end
-    prey.distance = outcome.distance
+    prey.distance, prey.blocked = outcome.distance, outcome.blocked
     local command = { yaw = outcome.yaw, forward = outcome.forward, vertical = 0.0, jump = outcome.jump }
     return outcome, command, outcome.order and { order = outcome.order } or nil
 end

@@ -4,6 +4,7 @@ local Paldex = require("encosted.domain.paldex")
 local Route = require("encosted.domain.route")
 local Teleports = require("encosted.domain.teleports")
 local Advice = require("encosted.application.advice")
+local Alerts = require("encosted.application.alerts")
 local Hunting = require("encosted.application.hunting")
 local MapPanel = require("encosted.application.map_panel")
 local Menu = require("encosted.application.menu")
@@ -21,6 +22,7 @@ local HINT_SECONDS = 12.0
 local TARGET_HOLD_SECONDS = 8.0
 local BLIND_GRACE_SECONDS = 20.0
 local BLIND_NOTICE_SECONDS = 10.0
+local STRIDE_GRACE_SECONDS = 5.0
 local MINIMUM_SPEED = 150.0
 local SPEED_SMOOTHING = 0.1
 local FINISH_MESSAGES = {
@@ -46,6 +48,7 @@ function Session.new(deps)
     self.teleports = deps.teleports or Teleports.new()
     self.terrain = deps.terrain
     self.spawns = deps.spawns
+    self.dungeons = deps.dungeons
     self.save = deps.save or function() end
     self.now = 0.0
     self.speed = 0.0
@@ -55,15 +58,20 @@ function Session.new(deps)
     self.map_panel = MapPanel.new(self.settings)
     self:list_teleports()
     self:list_pals()
+    self:list_dungeons()
     self.hunting = Hunting.new({
         settings = self.settings,
         paldex = self.paldex,
+        terrain = self.terrain,
         notify = function(text, seconds) self:notify(text, seconds) end,
     })
+    self.alerts = Alerts.new({ settings = self.settings, paldex = self.paldex })
     self.menu = Menu.new({
         settings = self.settings,
         catalog = self.catalog,
         spawns = self.spawns,
+        dungeons = self.dungeons,
+        alerts = self.alerts,
         version = deps.version,
         context = function() return self:context() end,
         select_destination = function(id) self:select_destination(id) end,
@@ -126,6 +134,60 @@ function Session:list_pals()
         list = function() return spawns:entries(self.settings:get("pilot.pal")) end,
         find = function(id) return spawns:find(id) end,
     })
+end
+
+function Session:list_dungeons()
+    local dungeons = self.dungeons
+    if not dungeons then
+        return
+    end
+    self.catalog:add_provider(dungeons.CATEGORY, dungeons.LABEL, {
+        list = function() return dungeons:entries(self.settings:get("dungeon.reach"), self.now) end,
+        find = function(id) return dungeons:find(id) end,
+    })
+end
+
+function Session:wants_dungeons()
+    return self.dungeons ~= nil
+end
+
+function Session:observe_dungeons(info)
+    if not self.dungeons or info == nil or info == self.dungeon_info then
+        return
+    end
+    self.dungeon_info = info
+    self.dungeons:observe(info)
+end
+
+local NO_PINS = {}
+
+function Session:dungeon_pins()
+    if not self.dungeons then
+        return nil
+    end
+    if not self.settings:get("dungeon.pins") then
+        return NO_PINS
+    end
+    return self.dungeons:pins(self.settings:get("dungeon.reach"))
+end
+
+function Session:map_entries()
+    local dungeons = self.dungeons
+    if not (dungeons and self.settings:get("dungeon.minimap")) then
+        return self.catalog.entries
+    end
+    local key = table.concat({ dungeons.version, self.revision, self.network_version }, "|")
+    if self.map_key ~= key then
+        local list = {}
+        for _, entry in ipairs(self.catalog.entries) do
+            list[#list + 1] = entry
+        end
+        for _, entry in ipairs(dungeons:entries(self.settings:get("dungeon.reach"))) do
+            list[#list + 1] = entry
+        end
+        self.map_list, self.map_key = list, key
+    end
+    return self.map_list
 end
 
 function Session:wants_teleports()
@@ -283,6 +345,7 @@ function Session:context()
         plan = sample and destination and self:plan(sample, destination) or nil,
         statues = #self.teleports.points,
         statues_unlocked = self.teleports:known() and self.teleports:unlocked_count() or nil,
+        stride = self.stride,
     }
 end
 
@@ -392,6 +455,26 @@ function Session:hunt_request()
     return self.hunting:request()
 end
 
+function Session:step_height()
+    if not self.settings:get("move.step_over") then
+        return nil
+    end
+    return self.settings:get("move.step_height")
+end
+
+function Session:watch_stride(stride, now)
+    self.stride = stride
+    if not (stride and stride.status == "failed") then
+        self.stride_failing_since = nil
+        return
+    end
+    self.stride_failing_since = self.stride_failing_since or now
+    if not self.stride_reported and now - self.stride_failing_since >= STRIDE_GRACE_SECONDS then
+        self.stride_reported = true
+        self:notify("Step height cannot be changed in this game version. See UE4SS.log", BLIND_NOTICE_SECONDS)
+    end
+end
+
 function Session:move_minimap()
     if self:travelling() then
         return self:notify("Stop autopilot before moving the minimap")
@@ -477,8 +560,13 @@ function Session:travel(sample, command)
     }
 end
 
-function Session:frame(sample, now, scout, network, field)
+function Session:lookout_request()
+    return self.alerts:request()
+end
+
+function Session:frame(sample, now, scout, network, field, stride, report)
     self.now = now
+    self:watch_stride(stride, now)
     self:track_speed(sample)
     self.sample = sample
     if sample and not self.first_seen then
@@ -517,7 +605,9 @@ function Session:frame(sample, now, scout, network, field)
     self.map_panel:follow(sample)
     local matchup = self:advise(scout, now)
     local menu_open = self.menu:is_open()
+    self.alerts:frame(report, sample, now, menu_open)
     return {
+        alerts = self.alerts:view(),
         command = command or hunt_command,
         actions = hunt_actions,
         hunt = hunt_card,
@@ -527,7 +617,7 @@ function Session:frame(sample, now, scout, network, field)
         menu = menu_open and self.menu:view() or nil,
         notice = self.notice and now < self.notice.expires and self.notice.text or nil,
         coordinates = coordinates,
-        minimap = self.map_panel:view(sample, self.catalog.entries, self:map_target()),
+        minimap = self.map_panel:view(sample, self:map_entries(), self:map_target()),
         hint = not menu_open and self.settings:get("hud.hint") and self.first_seen ~= nil
             and now - self.first_seen < HINT_SECONDS,
     }

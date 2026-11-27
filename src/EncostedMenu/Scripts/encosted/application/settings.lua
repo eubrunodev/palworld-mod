@@ -1,5 +1,7 @@
+local Dungeons = require("encosted.domain.dungeons")
 local Elements = require("encosted.domain.elements")
 local Minimap = require("encosted.domain.minimap")
+local Alerts = require("encosted.application.alerts")
 
 local Settings = {}
 Settings.__index = Settings
@@ -30,7 +32,20 @@ local DEFAULTS = {
     ["hunt.capture"] = false,
     ["hunt.range"] = 40,
     ["hunt.capture_below"] = 30,
+    ["move.step_over"] = true,
+    ["move.step_height"] = 70,
+    ["dungeon.reach"] = "mine",
+    ["dungeon.minimap"] = true,
+    ["dungeon.pins"] = false,
+    ["alerts.rare"] = true,
+    ["alerts.raid"] = true,
+    ["alerts.care"] = true,
+    ["alerts.egg"] = true,
+    ["alerts.rare_range"] = 150,
+    ["alerts.seconds"] = 8,
 }
+
+local STEP_HEIGHTS = { 50, 60, 70, 80, 90, 100 }
 
 local SECOND_ELEMENTS = { "none" }
 for _, element in ipairs(Elements.ORDER) do
@@ -43,6 +58,10 @@ local CHOICES = {
     ["battle.source"] = { "auto", "aim", "view", "manual" },
     ["battle.manual_first"] = Elements.ORDER,
     ["battle.manual_second"] = SECOND_ELEMENTS,
+    ["move.step_height"] = STEP_HEIGHTS,
+    ["dungeon.reach"] = Dungeons.REACHES,
+    ["alerts.rare_range"] = Alerts.RANGES,
+    ["alerts.seconds"] = Alerts.SECONDS,
 }
 
 local function allowed(key, value)

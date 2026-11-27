@@ -337,8 +337,8 @@ local function draw_row(p, item, x, y, width, height)
     write(p, label, label_x, middle(p, center_y, 0.78), 0.78, ink)
     if seal then
         local seal_x = label_x + width_of(p, label, 0.78) + 16.0 * u
-        disc(p, seal_x, center_y, 9.0 * u, Theme.gold)
-        centered(p, "?", seal_x, middle(p, center_y, 0.55), 0.55, Theme.ink)
+        disc(p, seal_x, center_y, 9.0 * u, item.seal and (Theme.category[item.category] or Theme.danger) or Theme.gold)
+        centered(p, item.seal or "?", seal_x, middle(p, center_y, 0.55), 0.55, Theme.ink)
     end
     if focus then
         draw_cursor(p, x, center_y)
@@ -416,6 +416,9 @@ local function lore_text(view)
             local text = item.category_label or item.label
             if item.warning then
                 text = text .. ", " .. item.warning
+            end
+            if item.detail then
+                text = text .. ", " .. item.detail
             end
             return text
         end

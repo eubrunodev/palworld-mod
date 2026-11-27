@@ -60,5 +60,15 @@ return {
         wandering_merchant = srgb(245, 187, 85, 1.0),
         fast_travel = srgb(120, 200, 255, 1.0),
         pal = srgb(72, 182, 255, 1.0),
+        dungeon = srgb(132, 236, 112, 1.0),
+        dungeon_tough = srgb(255, 170, 70, 1.0),
+        dungeon_hard = srgb(255, 104, 92, 1.0),
+        dungeon_unknown = srgb(176, 160, 140, 1.0),
+    },
+    marker_sides = {
+        dungeon = 3,
+        dungeon_tough = 3,
+        dungeon_hard = 3,
+        dungeon_unknown = 3,
     },
 }
