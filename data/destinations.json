@@ -1,0 +1,266 @@
+{
+  "version": 1,
+  "sources": {
+    "pal-atlas": "https://github.com/Nifrendil/pal-atlas (MIT), positions extracted from the game files",
+    "allthings.how": "https://allthings.how/palworld-1-0-every-black-marketeer-location-and-coordinates/, community guide, verify in game"
+  },
+  "categories": {
+    "black_marketeer": {
+      "label": "Black Marketeer",
+      "icon": "/Game/Pal/Texture/PalIcon/Normal/T_Male_DarkTrader01_icon_normal.T_Male_DarkTrader01_icon_normal"
+    },
+    "pal_merchant": {
+      "label": "Pal Merchant",
+      "icon": "/Game/Pal/Texture/PalIcon/Normal/T_PalDealer_icon_normal.T_PalDealer_icon_normal"
+    },
+    "wandering_merchant": {
+      "label": "Wandering Merchant",
+      "icon": "/Game/Pal/Texture/PalIcon/Normal/T_SalesPerson_icon_normal.T_SalesPerson_icon_normal"
+    }
+  },
+  "destinations": [
+    {
+      "id": "black_marketeer:40:-403",
+      "name": "Abandoned Mineshaft",
+      "category": "black_marketeer",
+      "x": 40,
+      "y": -403,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:38:216",
+      "name": "Astral Mountains",
+      "category": "black_marketeer",
+      "x": 38,
+      "y": 216,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:351:368",
+      "name": "Duneshelter",
+      "category": "black_marketeer",
+      "x": 351,
+      "y": 368,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:462:-123",
+      "name": "Eastern Wild Island",
+      "category": "black_marketeer",
+      "x": 462,
+      "y": -123,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:145:-361",
+      "name": "Hillside Cavern",
+      "category": "black_marketeer",
+      "x": 145,
+      "y": -361,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:32:-422",
+      "name": "Isolated Church",
+      "category": "black_marketeer",
+      "x": 32,
+      "y": -422,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:104:475",
+      "name": "Land of Absolute Zero",
+      "category": "black_marketeer",
+      "x": 104,
+      "y": 475,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:-20:-94",
+      "name": "Moonless Shore",
+      "category": "black_marketeer",
+      "x": -20,
+      "y": -94,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:-796:-630",
+      "name": "Mount Obsidian, coast",
+      "category": "black_marketeer",
+      "x": -796,
+      "y": -630,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:-607:-234",
+      "name": "Ruined Fortress City",
+      "category": "black_marketeer",
+      "x": -607,
+      "y": -234,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:525:333",
+      "name": "Secret Mineshaft",
+      "category": "black_marketeer",
+      "x": 525,
+      "y": 333,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:212:-12",
+      "name": "Verdant Brook, waterfall",
+      "category": "black_marketeer",
+      "x": 212,
+      "y": -12,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:141:172",
+      "name": "Verdant Brook, cliff",
+      "category": "black_marketeer",
+      "x": 141,
+      "y": 172,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:-95:-356",
+      "name": "Whisperwind Cliffs",
+      "category": "black_marketeer",
+      "x": -95,
+      "y": -356,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "black_marketeer:12:-547",
+      "name": "Windswept Hills, golden biome",
+      "category": "black_marketeer",
+      "x": 12,
+      "y": -547,
+      "verified": false,
+      "source": "allthings.how"
+    },
+    {
+      "id": "pal_merchant:342:358",
+      "name": "Duneshelter",
+      "category": "pal_merchant",
+      "x": 341.9,
+      "y": 358.0,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "pal_merchant:-477:-752",
+      "name": "Fisherman's Point",
+      "category": "pal_merchant",
+      "x": -476.8,
+      "y": -752.2,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "pal_merchant:-396:16",
+      "name": "Forgotten Island",
+      "category": "pal_merchant",
+      "x": -396.3,
+      "y": 16.1,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "pal_merchant:433:-272",
+      "name": "Marsh Island",
+      "category": "pal_merchant",
+      "x": 432.9,
+      "y": -272.1,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "pal_merchant:-181:-620",
+      "name": "Small Cove",
+      "category": "pal_merchant",
+      "x": -180.7,
+      "y": -619.7,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "pal_merchant:78:-480",
+      "name": "Small Settlement",
+      "category": "pal_merchant",
+      "x": 78.3,
+      "y": -480.2,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "wandering_merchant:343:362",
+      "name": "Duneshelter",
+      "category": "wandering_merchant",
+      "x": 342.9,
+      "y": 361.8,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "wandering_merchant:-477:-748",
+      "name": "Fisherman's Point",
+      "category": "wandering_merchant",
+      "x": -477.1,
+      "y": -747.9,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "wandering_merchant:-397:18",
+      "name": "Forgotten Island",
+      "category": "wandering_merchant",
+      "x": -396.6,
+      "y": 17.8,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "wandering_merchant:433:-271",
+      "name": "Marsh Island",
+      "category": "wandering_merchant",
+      "x": 432.9,
+      "y": -271.0,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "wandering_merchant:-188:-601",
+      "name": "Small Cove",
+      "category": "wandering_merchant",
+      "x": -188.4,
+      "y": -600.9,
+      "verified": true,
+      "source": "pal-atlas"
+    },
+    {
+      "id": "wandering_merchant:76:-474",
+      "name": "Small Settlement",
+      "category": "wandering_merchant",
+      "x": 75.9,
+      "y": -473.9,
+      "verified": true,
+      "source": "pal-atlas"
+    }
+  ]
+}

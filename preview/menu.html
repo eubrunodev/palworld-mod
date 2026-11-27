@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encosted Menu · preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,500;0,700;0,800;1,500&family=Cinzel:wght@700;800;900&display=swap">
+<style>
+  :root {
+    --ink: #06111f;
+    --frost: #eef7ff;
+    --ice: #c4e4ff;
+    --mist: #8fb3d8;
+    --dim: #5d7ea6;
+    --azure: #48b6ff;
+    --deep-azure: #1f6fd8;
+    --glow: rgba(72, 182, 255, .55);
+    --gold: #ecc878;
+    --gold-deep: #b8873a;
+    --gold-line: rgba(236, 200, 120, .42);
+    --display: "Cinzel", "Trajan Pro", Georgia, serif;
+    --body: "Alegreya Sans", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #020611; color: var(--frost); font-family: var(--body); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  #fit { position: fixed; inset: 0; display: grid; place-items: center; }
+  #screen { position: relative; flex: none; width: 1672px; height: 941px; overflow: hidden; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .veil { position: absolute; inset: 0; pointer-events: none; transition: opacity .3s;
+    background: radial-gradient(ellipse 72% 68% at 50% 56%, rgba(3, 10, 26, .42), rgba(3, 10, 26, .14) 72%, rgba(3, 10, 26, .34)); }
+  body.closed .veil { opacity: 0; }
+  .ic { flex: none; display: block; }
+
+  kbd { display: inline-grid; place-items: center; min-width: 30px; height: 28px; padding: 0 8px; border-radius: 6px;
+    font: 700 13px/1 var(--body); color: var(--frost);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .05));
+    border: 1px solid rgba(196, 228, 255, .4); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .35), 0 1px 0 rgba(0, 0, 0, .3); }
+
+  .tome { position: absolute; left: 146px; top: 150px; width: 1380px; height: 748px;
+    display: grid; grid-template-rows: 88px minmax(0, 1fr) 60px;
+    background: linear-gradient(180deg, rgba(18, 50, 104, .56), rgba(7, 22, 50, .72) 55%, rgba(4, 14, 34, .82));
+    backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    border: 1px solid var(--gold-line);
+    box-shadow: 0 50px 120px rgba(0, 6, 20, .6), inset 0 0 0 7px rgba(4, 14, 34, .28),
+      inset 0 0 0 8px rgba(236, 200, 120, .16), inset 0 1px 0 rgba(255, 255, 255, .14);
+    transition: opacity .22s, transform .22s; }
+  body.closed .tome { opacity: 0; transform: scale(.975); pointer-events: none; }
+  .corner { position: absolute; width: 74px; height: 74px; color: var(--gold); pointer-events: none;
+    filter: drop-shadow(0 0 6px rgba(236, 200, 120, .35)); }
+  .corner.tl { left: -9px; top: -9px; }
+  .corner.tr { right: -9px; top: -9px; transform: scaleX(-1); }
+  .corner.bl { left: -9px; bottom: -9px; transform: scaleY(-1); }
+  .corner.br { right: -9px; bottom: -9px; transform: scale(-1); }
+
+  .crown { position: relative; display: grid; grid-template-columns: 220px 1fr 220px; align-items: center; padding: 0 34px;
+    border-bottom: 1px solid rgba(236, 200, 120, .28); background: linear-gradient(180deg, rgba(255, 255, 255, .06), transparent); }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .brand svg { filter: drop-shadow(0 0 12px rgba(72, 182, 255, .55)); }
+  .brand b { font: 800 22px/1 var(--display); letter-spacing: .16em; text-shadow: 0 2px 10px rgba(0, 0, 0, .4); }
+  .tabs { display: flex; align-items: center; justify-content: center; gap: 0; height: 100%; }
+  .tabs > kbd { margin: 0 12px; }
+  .tab { position: relative; display: flex; align-items: center; gap: 11px; height: 100%; padding: 0 10px; color: var(--mist); }
+  .tab .medal-s { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; transition: .15s;
+    border: 1px solid rgba(196, 228, 255, .26); background: radial-gradient(circle at 50% 32%, rgba(72, 182, 255, .16), rgba(4, 14, 34, .35)); }
+  .tab:hover .medal-s { color: var(--frost); border-color: rgba(196, 228, 255, .6); }
+  .tab span { display: none; font: 800 15px/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--frost); }
+  .tab.on span { display: block; }
+  .tab.on .medal-s { color: #fff; border: 2px solid var(--gold); background: radial-gradient(circle at 50% 30%, #6cc6ff, #1d63c9 72%);
+    box-shadow: 0 0 22px var(--glow), inset 0 1px 0 rgba(255, 255, 255, .4); }
+  .tab.on::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: -1px; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--gold) 22%, var(--gold) 78%, transparent); }
+  .tab.on::before { content: ""; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -5px;
+    transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 10px rgba(236, 200, 120, .8); }
+  .crown-end { display: flex; align-items: center; justify-content: flex-end; }
+  .crown-end button { display: flex; align-items: center; gap: 9px; color: var(--mist); font: 700 12px/1 var(--display); letter-spacing: .2em; }
+  .crown-end button:hover { color: var(--frost); }
+
+  .body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 30px; padding: 12px 34px; min-height: 0; }
+  .list { position: relative; overflow-y: auto; min-height: 0; padding: 4px 4px 18px 34px; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent);
+    mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent); }
+  .list::-webkit-scrollbar { display: none; }
+  .enter > * { animation: rise .4s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--n, 0) * 24ms); }
+  @keyframes rise { from { opacity: 0; transform: translateX(-16px); } }
+
+  .heading { display: flex; align-items: center; gap: 12px; margin: 16px 0 10px; font: 700 12.5px/1 var(--display);
+    letter-spacing: .34em; text-transform: uppercase; color: var(--gold); }
+  .heading::before { content: ""; width: 7px; height: 7px; transform: rotate(45deg); background: var(--gold); }
+  .heading::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(236, 200, 120, .55), transparent 85%); }
+
+  .slot { position: relative; margin-bottom: 6px; }
+  .row { position: relative; display: flex; align-items: center; gap: 14px; height: 54px; padding: 0 16px 0 18px; cursor: pointer;
+    background: linear-gradient(90deg, rgba(130, 190, 255, .14), rgba(130, 190, 255, .05) 70%, rgba(130, 190, 255, .03));
+    clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); transition: background .12s; }
+  .slot:hover .row { background: linear-gradient(90deg, rgba(130, 190, 255, .24), rgba(130, 190, 255, .08)); }
+  .row > .ic { color: var(--ice); }
+  .lbl { flex: 1; min-width: 0; font: 700 18.5px/1.1 var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot.focus .row { color: var(--ink); background: linear-gradient(90deg, #f7fcff, #d9efff 55%, #aedaff); }
+  .slot.focus .row > .ic { color: var(--deep-azure); }
+  .slot.focus::before { content: ""; position: absolute; left: -30px; top: 50%; margin-top: -9px;
+    border-left: 14px solid var(--gold); border-top: 9px solid transparent; border-bottom: 9px solid transparent;
+    filter: drop-shadow(0 0 6px rgba(236, 200, 120, .9)); animation: nudge 1s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(5px); } }
+
+  .sel { display: flex; align-items: center; gap: 10px; flex: none; min-width: 210px; justify-content: space-between; }
+  .sel > b { display: flex; align-items: center; justify-content: center; gap: 9px; flex: 1; font: 800 17px/1 var(--body);
+    font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+  .tri { width: 24px; height: 24px; display: grid; place-items: center; opacity: .4; transition: transform .1s; }
+  .tri::before { content: ""; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+  .tri.l::before { border-right: 10px solid currentColor; }
+  .tri.r::before { border-left: 10px solid currentColor; }
+  .tri:active { transform: scale(.8); }
+  .slot.focus .tri { opacity: 1; color: var(--deep-azure); }
+  .gem { flex: none; width: 13px; height: 13px; transform: rotate(45deg); border: 1.5px solid rgba(196, 228, 255, .45); background: rgba(4, 14, 34, .55); }
+  .gem.on { border-color: #c8f3ff; background: radial-gradient(circle at 35% 35%, #f0fdff, #5fd8ff 45%, #1c84dc);
+    box-shadow: 0 0 10px rgba(95, 216, 255, .95); }
+  .gem.tint { border-color: rgba(255, 255, 255, .7); background: var(--el); box-shadow: 0 0 9px var(--el); }
+  .slot.focus .gem:not(.on):not(.tint) { border-color: rgba(6, 17, 31, .5); background: rgba(6, 17, 31, .15); }
+  .off { color: var(--mist); }
+  .slot.focus .off { color: #4d6a8c; }
+  .pips { display: flex; gap: 3px; }
+  .pips i { width: 6px; height: 16px; transform: skewX(-14deg); background: rgba(196, 228, 255, .2); }
+  .pips i.on { background: linear-gradient(180deg, #a6e6ff, #2c93ee); box-shadow: 0 0 6px rgba(72, 182, 255, .6); }
+  .slot.focus .pips i:not(.on) { background: rgba(6, 17, 31, .16); }
+  .num { min-width: 46px; text-align: right; }
+
+  .row.launch { height: 62px; gap: 14px; padding: 0 22px 0 26px; color: #2a1904;
+    background: linear-gradient(180deg, #ffe7a8, #e9bb5c 55%, #c98f34);
+    clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0 50%); }
+  .row.launch .lbl { font: 900 18px/1 var(--display); letter-spacing: .16em; text-transform: uppercase; }
+  .row.launch kbd { color: #2a1904; background: rgba(255, 255, 255, .38); border-color: rgba(60, 35, 5, .35); box-shadow: inset 0 -2px 0 rgba(60, 35, 5, .25); }
+  .row.launch.stop { color: #fff; background: linear-gradient(180deg, #ff9d89, #e2503f 55%, #b02f2a); }
+  .row.launch.stop kbd { color: #fff; background: rgba(0, 0, 0, .2); border-color: rgba(255, 255, 255, .4); }
+  .slot:hover .row.launch { background: linear-gradient(180deg, #fff0c4, #efc76c 55%, #d29a3c); }
+  .slot:hover .row.launch.stop, .slot.focus .row.launch.stop { background: linear-gradient(180deg, #ffb2a2, #ec5f4c 55%, #b9332c); color: #fff; }
+  .slot.focus .row.launch { color: #2a1904; background: linear-gradient(180deg, #fff6d6, #f6d07a 55%, #da9f3f); }
+  .slot.focus:has(.launch) { filter: drop-shadow(0 0 14px rgba(236, 200, 120, .55)); }
+
+  .orb { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
+    color: var(--mist); background: radial-gradient(circle at 50% 30%, #2f5e9e, #0b2048 75%);
+    box-shadow: 0 0 0 2px var(--ring, #8fb3d8), 0 0 0 4px rgba(4, 14, 34, .55); }
+  .orb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  .chips { display: flex; align-items: center; gap: 12px; flex: 1; }
+  .chip { display: grid; place-items: center; height: 40px; min-width: 40px; border-radius: 99px; opacity: .5; transition: opacity .12s; }
+  .chip:hover, .chip.on { opacity: 1; }
+  .chip.all { padding: 0 15px; font: 800 13px/1 var(--display); letter-spacing: .16em; border: 1.5px solid rgba(196, 228, 255, .45); }
+  .chip.all.on { background: var(--deep-azure); color: #fff; border-color: var(--gold); box-shadow: 0 0 12px var(--glow); }
+  .chip.on .orb { box-shadow: 0 0 0 2px var(--gold), 0 0 16px rgba(236, 200, 120, .7); }
+  .chip-name { font: 700 12px/1 var(--display); letter-spacing: .2em; text-transform: uppercase; color: var(--mist); white-space: nowrap; }
+  .slot.focus .chip-name { color: #3d5f86; }
+  .slot.focus .chip.all:not(.on) { border-color: rgba(6, 17, 31, .4); }
+
+  .row.dest { gap: 16px; }
+  .row.dest .lbl { display: flex; align-items: center; gap: 9px; }
+  .q { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font: 800 12px/1 var(--body);
+    color: #3a2200; background: radial-gradient(circle at 35% 30%, #ffe7ad, #e2a540); }
+  .far { display: flex; align-items: center; gap: 8px; font: 800 16.5px/1 var(--body); font-variant-numeric: lining-nums tabular-nums; }
+  .far .ic { color: var(--gold); }
+  .slot.focus .far .ic { color: #c07d12; }
+  .far small { width: 24px; font: 700 12px/1 var(--display); letter-spacing: .06em; color: var(--mist); }
+  .slot.focus .far small { color: #3d5f86; }
+  .row.dest.chosen::before { content: ""; position: absolute; left: 4px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px;
+    transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 8px rgba(236, 200, 120, .9); }
+  .row.dest.chosen .orb { box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px rgba(4, 14, 34, .55), 0 0 14px rgba(236, 200, 120, .55); }
+
+  .seals { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+  .seal { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; color: var(--dim); cursor: default;
+    background: repeating-linear-gradient(135deg, rgba(130, 190, 255, .055) 0 6px, rgba(130, 190, 255, .02) 6px 12px);
+    border: 1px dashed rgba(143, 179, 216, .24); transition: border-color .12s; }
+  .seal span { flex: 1; font: 700 16px/1 var(--body); color: #85a5c9; }
+  .seal .lock { color: var(--gold-deep); }
+  .seal:hover { border-color: rgba(236, 200, 120, .5); }
+
+  .row.static { cursor: default; background: rgba(130, 190, 255, .06); }
+  .row.static kbd { min-width: 70px; height: 32px; font-size: 14px; }
+
+  .codex { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 30px 24px 20px;
+    background: linear-gradient(180deg, rgba(10, 32, 70, .55), rgba(4, 14, 34, .66));
+    border: 1px solid rgba(236, 200, 120, .3); box-shadow: inset 0 0 0 5px rgba(4, 14, 34, .25), inset 0 0 0 6px rgba(196, 228, 255, .07); }
+  .halo { position: absolute; left: 50%; top: -12px; width: 220px; height: 220px; margin-left: -110px; pointer-events: none; transition: opacity .2s; }
+  .codex.plain .halo { opacity: 0; }
+  .halo .spin { transform-origin: 0 0; animation: spin 60s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #codex-body { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; flex: 1; min-height: 0; }
+  .medal { position: relative; display: grid; place-items: center; width: 136px; height: 136px; flex: none; }
+  .medal .orb { width: 116px; height: 116px;
+    box-shadow: 0 0 0 3px var(--ring, var(--gold)), 0 0 0 7px rgba(4, 14, 34, .65), 0 0 0 8px rgba(236, 200, 120, .6), 0 0 36px rgba(72, 182, 255, .35); }
+  .medal.emblem .orb { color: var(--frost); background: radial-gradient(circle at 50% 28%, #4a9cf0, #0c2c66 75%); }
+  .codex h2 { margin: 14px 0 7px; font: 800 26px/1.1 var(--display); letter-spacing: .05em; text-align: center; text-shadow: 0 2px 12px rgba(0, 0, 0, .45); }
+  .ribbon { display: flex; align-items: center; gap: 10px; font: 700 12px/1 var(--display); letter-spacing: .24em; text-transform: uppercase; }
+  .ribbon::before, .ribbon::after { content: ""; width: 22px; height: 1px; background: currentColor; opacity: .6; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 18px; }
+  .stat { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; font: 800 21px/1 var(--body);
+    font-variant-numeric: lining-nums tabular-nums; background: rgba(130, 190, 255, .08); border: 1px solid rgba(196, 228, 255, .14); }
+  .stat .ic { color: var(--gold); }
+  .stat small { font: 700 12px/1 var(--display); letter-spacing: .08em; color: var(--mist); }
+  .chart { width: 100%; flex: 1; min-height: 0; margin-top: 12px; background: #071a3f; border: 1px solid rgba(196, 228, 255, .14); }
+  .chart svg { display: block; width: 100%; height: 100%; }
+  .ready { display: flex; flex-direction: column; align-items: center; gap: 11px; margin-top: 8px; }
+  .ready .gems { display: flex; gap: 11px; }
+  .ready b { font: 800 30px/1 var(--display); }
+  .ready small { font: 700 11px/1 var(--display); letter-spacing: .34em; text-transform: uppercase; color: var(--mist); }
+  .spacer { flex: 1; }
+  .lore { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; margin-top: 12px; padding: 10px 16px; flex: none;
+    font: italic 500 16.5px/1.3 var(--body); color: var(--ice);
+    background: linear-gradient(90deg, rgba(236, 200, 120, .12), rgba(236, 200, 120, .02)); border-left: 2px solid var(--gold); }
+  .lore .ic { color: var(--gold); }
+
+  .mu-eyebrow { display: flex; align-items: center; gap: 9px; font: 700 11px/1 var(--display); letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
+  .mu-eyebrow::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--gold); }
+  .mu-head { display: flex; align-items: center; gap: 12px; margin-top: 8px; min-width: 0; }
+  .mu-head .orb { width: 46px; height: 46px; --ring: var(--gold); }
+  .mu-head > div { min-width: 0; }
+  .mu-head b { display: block; font: 800 18px/1.1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .els { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .el { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 7px; font: 700 12.5px/1 var(--body); color: var(--frost);
+    background: rgba(255, 255, 255, .06); border: 1px solid color-mix(in srgb, var(--el) 55%, transparent); }
+  .el i { width: 7px; height: 7px; transform: rotate(45deg); background: var(--el); box-shadow: 0 0 6px var(--el); }
+  .mu-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+  .mu-line small { width: 64px; font: 700 10.5px/1 var(--display); letter-spacing: .2em; text-transform: uppercase; color: var(--mist); }
+  .mu-best { margin: 9px -4px 7px; padding: 8px 10px; background: linear-gradient(90deg, rgba(236, 200, 120, .16), rgba(236, 200, 120, .04));
+    border: 1px solid rgba(236, 200, 120, .45); }
+  .mu-best-head { display: flex; justify-content: space-between; gap: 8px; font: 700 10.5px/1 var(--display); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
+  .mu-best-head em { font-style: normal; color: var(--v); }
+  .mu-best .who { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+  .mu-best .who .orb { width: 38px; height: 38px; --ring: var(--v); }
+  .mu-best .who > div { min-width: 0; }
+  .mu-best .who b { display: block; font: 800 16px/1.1 var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mu-best .who small { display: block; margin-top: 3px; font: 500 13px/1.2 var(--body); color: var(--ice); }
+  .mu-rest { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px 8px; align-items: center; font: 700 14px/1 var(--body); }
+  .mu-rest i { font: 700 12px/1 var(--display); color: var(--dim); }
+  .mu-rest span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mu-rest em { font-style: normal; font: 700 10.5px/1 var(--display); letter-spacing: .14em; color: var(--v); }
+  .mu-note { margin-top: 9px; font: italic 500 13.5px/1.25 var(--body); color: var(--gold); }
+  .v-strong { --v: #6ee7a0; } .v-even { --v: #c4e4ff; } .v-weak { --v: #ff8a7a; } .v-fainted { --v: #5d7ea6; }
+  .mu-wide { width: 100%; }
+  .mu-wide .mu-head .orb { width: 64px; height: 64px; }
+  .mu-wide .mu-head b { font-size: 24px; }
+  .mu-wide .mu-best { margin: 16px 0 12px; padding: 12px 14px; }
+  .mu-wide .mu-best .who b { font-size: 18px; }
+  .mu-wide .mu-best .who small { font-size: 14.5px; }
+  .mu-wide .mu-rest { font-size: 16px; gap: 10px 10px; }
+  .mu-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 18px; font: 700 13px/1 var(--display);
+    letter-spacing: .22em; text-transform: uppercase; color: var(--mist); }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; padding: 0 34px 0 68px;
+    border-top: 1px solid rgba(236, 200, 120, .28); background: linear-gradient(0deg, rgba(255, 255, 255, .04), transparent); }
+  .version { font: 700 11px/1 var(--display); letter-spacing: .3em; color: var(--dim); }
+  .keys { display: flex; align-items: center; gap: 7px; font: 700 12px/1 var(--display); letter-spacing: .18em; text-transform: uppercase; color: var(--mist); }
+  .keys span { margin: 0 16px 0 5px; }
+  .keys span:last-child { margin-right: 0; }
+
+  .quest { position: absolute; left: 50%; top: 34px; width: 540px; height: 92px; margin-left: -270px; display: none; padding: 1.5px; z-index: 2;
+    background: linear-gradient(90deg, var(--gold-deep), var(--gold) 50%, var(--gold-deep));
+    clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0 50%); }
+  .quest.show { display: block; }
+  .quest > div { height: 100%; display: flex; align-items: center; gap: 16px; padding: 0 34px 0 30px;
+    background: linear-gradient(180deg, rgba(14, 40, 86, .94), rgba(5, 16, 38, .96));
+    clip-path: polygon(21px 0, calc(100% - 21px) 0, 100% 50%, calc(100% - 21px) 100%, 21px 100%, 0 50%); }
+  .quest .orb { width: 62px; height: 62px; }
+  .q-text { flex: 1; min-width: 0; }
+  .q-text small { display: flex; align-items: center; gap: 7px; font: 700 11px/1 var(--display); letter-spacing: .26em; text-transform: uppercase; color: var(--azure); }
+  .q-text b { display: block; margin: 5px 0 7px; font: 800 20px/1 var(--display); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-line { display: flex; align-items: center; gap: 7px; font: 700 15px/1 var(--body); color: var(--ice); font-variant-numeric: lining-nums tabular-nums; }
+  .q-line .ic { color: var(--gold); }
+  .q-line em { font-style: normal; margin-right: 12px; }
+  .q-bar { height: 5px; margin-top: 8px; background: rgba(196, 228, 255, .16); }
+  .q-bar i { display: block; height: 100%; background: linear-gradient(90deg, #2c93ee, #8fe3ff); box-shadow: 0 0 8px rgba(72, 182, 255, .8); transition: width .25s linear; }
+  .needle { position: absolute; left: 50%; top: 80%; width: 120px; height: 120px; margin: -60px 0 0 -60px; display: none; z-index: 1;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .45)); }
+  .needle.show { display: block; }
+  .matchup { position: absolute; left: 21px; top: 218px; width: 288px; padding: 10px 14px 10px; display: none; z-index: 2;
+    background: linear-gradient(180deg, rgba(14, 40, 86, .9), rgba(5, 16, 38, .94)); border: 1px solid var(--gold-line);
+    box-shadow: inset 0 0 0 4px rgba(4, 14, 34, .3), inset 0 0 0 5px rgba(236, 200, 120, .14), 0 14px 40px rgba(0, 0, 0, .45); }
+  .matchup.show { display: block; }
+  body:not(.closed) .matchup { display: none; }
+  .trip { position: absolute; left: 50%; top: 140px; transform: translateX(-50%); display: none; z-index: 2; }
+  .trip.show { display: block; }
+  body:not(.closed) .trip { display: none; }
+  .trip-steps { display: flex; gap: 8px; }
+  .trip-step { width: 236px; padding: 8px 13px 9px; border: 1px solid rgba(236, 200, 120, .26);
+    background: linear-gradient(180deg, rgba(14, 40, 86, .88), rgba(5, 16, 38, .93)); }
+  .trip-step small { display: block; font: 700 10px/1 var(--display); letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
+  .trip-step b { display: block; margin-top: 7px; font: 700 16px/1 var(--body); color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trip-step.on { border-color: var(--gold); background: linear-gradient(180deg, rgba(40, 78, 134, .95), rgba(18, 44, 92, .96));
+    box-shadow: 0 0 18px rgba(236, 200, 120, .25); }
+  .trip-step.on small { color: var(--azure); }
+  .trip-step.on b { color: var(--frost); }
+  .trip-step.done small { color: #6ee7a0; }
+  .trip-prompt { margin-top: 8px; padding: 9px 16px; text-align: center; font: 700 14px/1 var(--display); letter-spacing: .05em; color: var(--gold);
+    background: rgba(5, 16, 38, .9); border-top: 1px solid var(--gold-line); border-bottom: 1px solid var(--gold-line); }
+  .row .info { margin-left: auto; max-width: 62%; font: 700 15px/1.1 var(--body); color: var(--ice); text-align: right;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .info small { margin-left: 8px; font: 700 11px/1 var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+  .plate { position: absolute; left: 22px; bottom: 16px; display: grid; gap: 8px; justify-items: start; z-index: 2; }
+  .coords { display: flex; align-items: center; gap: 9px; padding: 7px 13px; font: 700 16px/1 var(--display); letter-spacing: .06em;
+    background: rgba(5, 16, 38, .62); border: 1px solid rgba(236, 200, 120, .38); }
+  .coords:empty { display: none; }
+  .coords .ic { color: var(--gold); }
+  .hint { display: none; align-items: center; gap: 10px; padding: 7px 13px 7px 8px; font: 700 13px/1 var(--display); letter-spacing: .14em;
+    text-transform: uppercase; background: rgba(5, 16, 38, .72); border: 1px solid rgba(196, 228, 255, .32); cursor: pointer; }
+  body.closed .hint { display: flex; }
+  .herald { position: absolute; left: 50%; bottom: 74px; z-index: 3; display: flex; align-items: center; gap: 16px; padding: 13px 30px;
+    font: 700 17px/1 var(--display); letter-spacing: .05em; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, 16px); transition: .25s;
+    background: linear-gradient(180deg, rgba(14, 40, 86, .95), rgba(5, 16, 38, .97)); border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold); }
+  .herald::before, .herald::after { content: ""; width: 8px; height: 8px; transform: rotate(45deg); background: var(--gold); }
+  .herald.show { opacity: 1; transform: translate(-50%, 0); }
+  .minimap { position: absolute; display: none; padding: 2px; cursor: grab; user-select: none; touch-action: none;
+    background: var(--gold); box-shadow: 0 10px 30px rgba(0, 6, 20, .5); }
+  .minimap.show { display: block; }
+  .minimap.moving { z-index: 4; padding: 4px; margin: -2px 0 0 -2px; cursor: grabbing; background: var(--azure);
+    box-shadow: 0 0 22px var(--glow), 0 14px 36px rgba(0, 6, 20, .6); }
+  .minimap svg { display: block; pointer-events: none; }
+  .minimap-foot { display: flex; justify-content: space-between; align-items: center; height: 23px; padding: 0 8px;
+    font: 700 13px/1 var(--display); letter-spacing: .04em; background: rgba(9, 26, 58, .96); border-top: 1px solid var(--gold-line); }
+  .minimap-foot small { font: 700 11px/1 var(--display); letter-spacing: .1em; color: var(--mist); }
+  .placing { position: absolute; left: 50%; top: 36%; transform: translateX(-50%); display: none; z-index: 3; padding: 12px 28px 14px;
+    pointer-events: none; white-space: nowrap;
+    background: linear-gradient(180deg, rgba(14, 40, 86, .95), rgba(5, 16, 38, .97)); border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold); }
+  .placing.show { display: block; }
+  .placing small { display: block; font: 700 11px/1 var(--display); letter-spacing: .26em; text-transform: uppercase; color: var(--azure); }
+  .placing p { margin: 9px 0 0; font: 700 16px/1.1 var(--body); }
+  .placing kbd { margin: 0 4px; }
+</style>
+</head>
+<body>
+<div id="fit"><div id="screen">
+
+  <svg id="scene" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#143a78"/><stop offset=".4" stop-color="#3b82ca"/>
+        <stop offset=".66" stop-color="#9ccbec"/><stop offset=".8" stop-color="#f1e2c0"/>
+      </linearGradient>
+      <radialGradient id="sun" cx="1330" cy="330" r="320" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#fffbe8"/><stop offset=".1" stop-color="#fff1c4" stop-opacity=".95"/>
+        <stop offset="1" stop-color="#ffe2a0" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="ridge-far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86acd2"/><stop offset="1" stop-color="#bcd5e9"/></linearGradient>
+      <linearGradient id="ridge-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f80ae"/><stop offset="1" stop-color="#86aecb"/></linearGradient>
+      <linearGradient id="meadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#93c96f"/><stop offset="1" stop-color="#418b45"/></linearGradient>
+      <linearGradient id="meadow-near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a9f4d"/><stop offset="1" stop-color="#1f5530"/></linearGradient>
+    </defs>
+    <rect width="1672" height="941" fill="url(#sky)"/>
+    <circle cx="1330" cy="330" r="320" fill="url(#sun)"/>
+    <g fill="#fff">
+      <g opacity=".8"><ellipse cx="250" cy="120" rx="150" ry="30"/><ellipse cx="335" cy="98" rx="86" ry="30"/><ellipse cx="180" cy="104" rx="60" ry="22"/></g>
+      <g opacity=".7"><ellipse cx="1140" cy="86" rx="160" ry="28"/><ellipse cx="1240" cy="66" rx="90" ry="28"/></g>
+      <g opacity=".55"><ellipse cx="760" cy="60" rx="110" ry="18"/><ellipse cx="1560" cy="170" rx="120" ry="20"/></g>
+    </g>
+    <path d="M0 470 L120 380 L230 440 L380 300 L520 420 L660 340 L820 450 L980 320 L1140 430 L1290 330 L1450 420 L1600 350 L1672 380 V640 H0z" fill="url(#ridge-far)"/>
+    <path d="M380 300 L420 335 L400 332 L380 350 L362 330 L346 334z M980 320 L1015 352 L996 350 L980 366 L963 349 L946 352z M1290 330 L1320 357 L1304 356 L1290 370 L1275 356 L1260 358z" fill="#f4f9ff" opacity=".85"/>
+    <path d="M0 540 L170 450 L330 515 L520 430 L700 520 L880 455 L1080 530 L1270 455 L1460 520 L1672 465 V680 H0z" fill="url(#ridge-mid)"/>
+    <g fill="#3e6e98">
+      <path d="M1520 478 C1560 452 1620 450 1672 470 V520 H1500z"/>
+      <rect x="1548" y="420" width="22" height="60"/><path d="M1543 422 L1559 392 L1575 422z"/>
+      <rect x="1570" y="440" width="54" height="40"/>
+      <path d="M1570 440 v-7 h6 v7 h6 v-7 h6 v7 h6 v-7 h6 v7 h6 v-7 h6 v7 h6 v-7 h6 v7z"/>
+      <rect x="1620" y="408" width="20" height="72"/><path d="M1615 410 L1630 380 L1645 410z"/>
+      <path d="M1559 392 v-14" stroke="#3e6e98" stroke-width="2"/><path d="M1559 378 h12 l-4 4 4 4 h-12z"/>
+    </g>
+    <path d="M0 585 C200 530 420 600 660 560 S1100 520 1360 568 S1600 560 1672 548 V941 H0z" fill="url(#meadow)"/>
+    <g>
+      <g fill="#2f6a3a"><circle cx="70" cy="560" r="44"/><circle cx="112" cy="580" r="36"/><circle cx="40" cy="596" r="30"/></g>
+      <g fill="#3d7d45"><circle cx="64" cy="548" r="26"/><circle cx="104" cy="568" r="20"/></g>
+      <rect x="66" y="600" width="10" height="34" fill="#5b3d26"/>
+      <g fill="#2f6a3a"><circle cx="1600" cy="600" r="48"/><circle cx="1645" cy="618" r="38"/></g>
+      <g fill="#3d7d45"><circle cx="1594" cy="586" r="28"/></g>
+      <rect x="1596" y="640" width="11" height="36" fill="#5b3d26"/>
+    </g>
+    <path d="M0 720 C260 660 560 740 860 700 S1400 660 1672 712 V941 H0z" fill="url(#meadow-near)"/>
+    <g fill="#ffe9a8" opacity=".85">
+      <circle cx="90" cy="760" r="3"/><circle cx="130" cy="800" r="3"/><circle cx="60" cy="830" r="3"/>
+      <circle cx="1580" cy="770" r="3"/><circle cx="1620" cy="820" r="3"/><circle cx="1550" cy="860" r="3"/>
+    </g>
+  </svg>
+  <div class="veil"></div>
+
+  <div class="quest" id="quest"></div>
+  <div class="trip" id="trip"></div>
+  <div class="matchup" id="matchup"></div>
+  <div class="minimap" id="minimap"></div>
+  <div class="placing" id="placing"><small>Moving the minimap</small>
+    <p>Move the mouse or press the arrow keys</p><p><kbd>Ins</kbd>places it here<kbd>F10</kbd>puts it back</p></div>
+  <svg class="needle" id="needle" viewBox="-60 -60 120 120" aria-hidden="true">
+    <g id="needle-shape" stroke="#1a1004" stroke-linejoin="round">
+      <path d="M0 -4 V30" stroke-width="11" stroke-linecap="round"/>
+      <path d="M0 -4 V30" stroke="#ecc878" stroke-width="5" stroke-linecap="round"/>
+      <path d="M0 -48 L21 8 L0 -3 L-21 8 Z" fill="#ecc878" stroke-width="4"/>
+      <path d="M0 -48 L0 -3 L-21 8 Z" fill="#c8963f" stroke="none"/>
+      <rect x="-6.5" y="29" width="13" height="13" transform="rotate(45 0 35.5)" fill="#ecc878" stroke-width="3"/>
+    </g>
+  </svg>
+  <div class="plate">
+    <button class="hint" id="hint"><kbd>Ins</kbd>Encosted Menu</button>
+    <div class="coords" id="coords"></div>
+  </div>
+  <div class="herald" id="herald"></div>
+
+  <section class="tome" id="tome">
+    <svg class="corner tl" viewBox="0 0 74 74" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+      <path d="M9 60V9h51" stroke-width="2.4"/><path d="M17 46V17h29" stroke-width="1.2" opacity=".7"/>
+      <path d="M60 9c6 0 9 3 9 7M9 60c0 6 3 9 7 9M9 9l14 14" stroke-width="1.6"/>
+      <rect x="3" y="3" width="12" height="12" transform="rotate(45 9 9)" fill="currentColor" stroke="none"/>
+      <circle cx="23" cy="23" r="2.6" fill="currentColor" stroke="none"/>
+    </svg>
+    <svg class="corner tr" viewBox="0 0 74 74" aria-hidden="true"></svg>
+    <svg class="corner bl" viewBox="0 0 74 74" aria-hidden="true"></svg>
+    <svg class="corner br" viewBox="0 0 74 74" aria-hidden="true"></svg>
+
+    <header class="crown">
+      <div class="brand" id="brand"></div>
+      <nav class="tabs" id="tabs"></nav>
+      <div class="crown-end"><button data-close>Close <kbd>Ins</kbd></button></div>
+    </header>
+    <div class="body">
+      <div class="list" id="list"></div>
+      <aside class="codex" id="codex">
+        <svg class="halo" viewBox="-110 -110 220 220" aria-hidden="true"><g class="spin" id="halo"></g></svg>
+        <div id="codex-body"></div>
+      </aside>
+    </div>
+    <footer class="foot">
+      <div class="version">v0.1.0</div>
+      <div class="keys"><kbd>↑</kbd><kbd>↓</kbd><span>Select</span><kbd>←</kbd><kbd>→</kbd><span>Change</span><kbd>F8</kbd><span>Go</span></div>
+    </footer>
+  </section>
+</div></div>
+
+<script>
+"use strict";
+
+const ICONS = {
+  compass: '<circle cx="12" cy="12" r="9.5"/><path d="M12 4.5l1.9 5.6 5.6 1.9-5.6 1.9-1.9 5.6-1.9-5.6L4.5 12l5.6-1.9z" fill="currentColor" stroke="none"/>',
+  swords: '<path d="M4.5 4.5l10.5 10.5M4.5 4.5h3.5M4.5 4.5V8M13 18.5l5.5-5.5M16.2 16.2l3.3 3.3"/><path d="M19.5 4.5L9 15M19.5 4.5H16M19.5 4.5V8M11 18.5L5.5 13M7.8 16.2l-3.3 3.3"/>',
+  repeat: '<path d="M17 2.5l3.5 3.5-3.5 3.5"/><path d="M3.5 11V9.5A3.5 3.5 0 0 1 7 6h13.5"/><path d="M7 21.5L3.5 18 7 14.5"/><path d="M20.5 13v1.5A3.5 3.5 0 0 1 17 18H3.5"/>',
+  map: '<path d="M9 4.5L3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2-6-2z"/><path d="M9 4.5v13M15 6.5v13"/>',
+  bell: '<path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 2.5 7 2.5 7h-17S6 15 6 9.5z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  castle: '<path d="M4 21V7h3v2h3V7h4v2h3V7h3v14z"/><path d="M10 21v-4.5a2 2 0 0 1 4 0V21"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.6"/><path d="M12 2.5v2.9M12 18.6v2.9M2.5 12h2.9M18.6 12h2.9M5.3 5.3l2 2M16.7 16.7l2 2M5.3 18.7l2-2M16.7 7.3l2-2"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  boot: '<path d="M8 3h5.5v8.5l5.3 2.4c.7.3 1.2 1 1.2 1.8V20H5.5v-6.5L8 11z"/><path d="M5.5 17h14.5"/>',
+  wing: '<path d="M3 14.5C5 7.5 11 4 20.5 3.5c-1 2.6-2.6 4.2-5 5.2 1.4.2 2.6 0 3.7-.5-1.4 3.4-4 5.2-7.4 5.6 1.3.6 2.7.7 4.2.4C14 17.6 10 19.4 5.5 19"/><path d="M3 21c2.2-3.4 5-6.2 8.5-8.4"/>',
+  flag: '<path d="M5.5 21V3.5"/><path d="M5.5 4.5h12l-2.6 4 2.6 4h-12"/>',
+  shield: '<path d="M12 3l7.5 2.8v6c0 4.4-3.2 7.8-7.5 9.2-4.3-1.4-7.5-4.8-7.5-9.2v-6z"/>',
+  star: '<path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z"/>',
+  heart: '<path d="M12 20s-8-4.6-8-10.4A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.6C20 15.4 12 20 12 20z"/>',
+  egg: '<path d="M12 3c3.9 0 7 6.1 7 10.6A7 7 0 0 1 5 13.6C5 9.1 8.1 3 12 3z"/>',
+  orb: '<circle cx="12" cy="12" r="8.5"/><path d="M3.7 10.6c5.3 2.6 11.3 2.6 16.6 0"/><path d="M12 9.8l2.1 2.4-2.1 2.4-2.1-2.4z" fill="currentColor"/>',
+  bag: '<path d="M5.5 8.5h13l1 12h-15z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+  run: '<path d="M4 6.5l7 5.5-7 5.5zM12.5 6.5l7 5.5-7 5.5z"/>',
+  pin: '<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.4-6.4"/>',
+  target: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4.5M12 17.5V22M2 12h4.5M17.5 12H22"/>',
+  banner: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><circle cx="8" cy="12" r="2.6"/><path d="M13 10.5h5M13 13.5h3.5"/>',
+  needle: '<path d="M12 2.5l5.5 17L12 15.8 6.5 19.5z" fill="currentColor" stroke="none"/>',
+  hourglass: '<path d="M6.5 3h11M6.5 21h11"/><path d="M8 3v2.5c0 3 4 4 4 6.5s-4 3.5-4 6.5V21M16 3v2.5c0 3-4 4-4 6.5s4 3.5 4 6.5V21"/>',
+  anchor: '<circle cx="12" cy="5" r="2"/><path d="M12 7v14M8.5 10.5h7M4.5 13.5a7.5 7.5 0 0 0 15 0"/>',
+  jump: '<path d="M3 20.5h18M10 20.5v-4h4v4"/><path d="M5 15.5c1.5-7.5 12.5-7.5 14 0"/><path d="M16.6 13.6l2.4 1.9 1.6-2.6"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/>',
+  scroll: '<path d="M8 4h10a2 2 0 0 1 2 2v1.5H10"/><path d="M10 7.5V18a2 2 0 0 1-4 0V6a2 2 0 0 1 2-2"/><path d="M10 20h8a2 2 0 0 0 2-2V7.5"/><path d="M13 11h4.5M13 14.5h4.5"/>',
+  book: '<path d="M3.5 5.5c3-1.5 6-1.3 8.5.8 2.5-2.1 5.5-2.3 8.5-.8V19c-3-1.5-6-1.3-8.5.8-2.5-2.1-5.5-2.3-8.5-.8z"/><path d="M12 6.3v13.5"/>',
+  restore: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4v5h5"/>',
+  feather: '<path d="M20 4c-8 0-14 4-15 12l-1 4 4-1c8-1 12-7 12-15z"/><path d="M5 19L15 9"/>',
+  paw: '<circle cx="7" cy="9" r="1.8"/><circle cx="12" cy="6.5" r="1.8"/><circle cx="17" cy="9" r="1.8"/><path d="M8 17c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5c0 1.5-1.2 2.5-2.5 2.2-1-.3-2-.3-3 0C9.2 19.5 8 18.5 8 17z"/>',
+  play: '<path d="M7 4.5l12.5 7.5L7 19.5z" fill="currentColor"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+};
+const icon = (name, size = 24, stroke = 1.8, style = "") =>
+  `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"${style ? ` style="${style}"` : ""}>${ICONS[name]}</svg>`;
+const params = new URLSearchParams(location.hash.slice(1));
+const GAME_ART = params.get("art") !== "off";
+const orb = (image, ring, size = 18, glyph = "user") =>
+  `<span class="orb" style="--ring:${ring}">${icon(glyph, size)}${GAME_ART && image ? `<img src="${image}" alt="" onerror="this.remove()">` : ""}</span>`;
+
+const CATEGORIES = {
+  black_marketeer: { label: "Black Marketeer", image: "assets/black_marketeer.webp", ring: "#c792ff" },
+  pal_merchant: { label: "Pal Merchant", image: "assets/pal_merchant.webp", ring: "#62e3a4" },
+  wandering_merchant: { label: "Wandering Merchant", image: "assets/wandering_merchant.webp", ring: "#f5bb55" },
+  fast_travel: { label: "Fast Travel", image: null, ring: "#78c8ff", glyph: "flag" },
+  pal: { label: "Pal", image: null, ring: "#48b6ff", glyph: "paw" },
+};
+const FILTERS = ["all", ...Object.keys(CATEGORIES)];
+const STATUE_TOTAL = 174;
+const STATUES = [
+  ["Desolate Church", 63, -416, false], ["Small Settlement", 73, -485, true], ["Rayne Syndicate Tower Entrance", 118, -422, false],
+  ["Fort Ruins", 181, -390, true], ["Grassy Behemoth Hills", 172, -475, true], ["Mount Flopie Summit", 21, -95, true],
+  ["Marsh Island Church Ruins", 399, -276, true], ["Duneshelter", 356, 347, true], ["Fisherman's Point", -480, -745, true],
+  ["Small Cove", -205, -545, false], ["Eastern Wild Island Watchtower", 512, -149, false],
+  ["Base 1", 428, -268, true],
+];
+const PAL_AREAS = [
+  ["Anubis", [[-134, -94, "Alpha boss", "Alpha Anubis Lv 55"]]],
+  ["Cattiva", [[57, -451, "21 spawn points"], [22, -421, "4 spawn points"], [137, -451, "29 spawn points"]]],
+  ["Chikipi", [[58, -453, "22 spawn points"], [22, -421, "4 spawn points"], [137, -451, "29 spawn points"]]],
+  ["Foxparks", [[57, -451, "21 spawn points"], [129, -446, "22 spawn points"], [22, -421, "4 spawn points"]]],
+  ["Lamball", [[58, -453, "22 spawn points"], [130, -447, "23 spawn points"], [22, -421, "4 spawn points"]]],
+  ["Lifmunk", [[163, -439, "5 spawn points"], [171, -399, "12 spawn points"], [189, -441, "5 spawn points"]]],
+  ["Mammorest", [[189, -478, "Alpha boss", "Alpha Mammorest Lv 38"], [58, -453, "22 spawn points"], [137, -451, "29 spawn points"]]],
+  ["Pengullet", [[141, -448, "21 spawn points"], [152, -393, "37 spawn points"], [187, -450, "6 spawn points"]]],
+  ["Sparkit", [[13, -492, "11 spawn points"], [12, -537, "5 spawn points"], [-4, -526, "6 spawn points"]]],
+];
+const POIS = [
+  ...STATUES.map(([name, x, y, unlocked]) => [name, "fast_travel", x, y, true, unlocked]),
+  ["Abandoned Mineshaft", "black_marketeer", 40, -403, false], ["Isolated Church", "black_marketeer", 32, -422, false],
+  ["Hillside Cavern", "black_marketeer", 145, -361, false], ["Windswept Hills, golden biome", "black_marketeer", 12, -547, false],
+  ["Whisperwind Cliffs", "black_marketeer", -95, -356, false], ["Moonless Shore", "black_marketeer", -20, -94, false],
+  ["Verdant Brook, waterfall", "black_marketeer", 212, -12, false], ["Eastern Wild Island", "black_marketeer", 462, -123, false],
+  ["Small Settlement", "pal_merchant", 78.3, -480.2, true], ["Small Cove", "pal_merchant", -180.7, -619.7, true],
+  ["Marsh Island", "pal_merchant", 432.9, -272.1, true], ["Forgotten Island", "pal_merchant", -396.3, 16.1, true],
+  ["Fisherman's Point", "pal_merchant", -476.8, -752.2, true], ["Duneshelter", "pal_merchant", 342.1, 358, true],
+  ["Small Settlement", "wandering_merchant", 76, -474.2, true], ["Small Cove", "wandering_merchant", -187.5, -601.4, true],
+  ["Marsh Island", "wandering_merchant", 433, -271, true], ["Duneshelter", "wandering_merchant", 343, 361.9, true],
+].map(([name, category, x, y, verified, unlocked], index) => ({ id: "poi" + index, name, category, x, y, verified, unlocked }));
+const PLAYER = { x: 75, y: -440 };
+const METERS_PER_MAP_UNIT = 4.59;
+const SPEED = { foot: 6, flying: 14 };
+const PREVIEW_SPEEDUP = 6;
+const CARDINALS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const locate = poi => {
+  const dx = poi.x - PLAYER.x, dy = poi.y - PLAYER.y;
+  poi.bearing = ((Math.atan2(dx, dy) * 180 / Math.PI) % 360 + 360) % 360;
+  poi.meters = Math.hypot(dx, dy) * METERS_PER_MAP_UNIT;
+  poi.cardinal = CARDINALS[Math.floor((poi.bearing + 22.5) / 45) % 8];
+  return poi;
+};
+POIS.forEach(locate);
+POIS.sort((a, b) => a.meters - b.meters);
+const PALS = PAL_AREAS.map(([name, areas]) => ({ name, areas: areas
+  .map(([x, y, note, title], index) => locate({ id: `pal:${name}:${index}`, name: title || name, category: "pal", x, y, verified: true, note }))
+  .sort((a, b) => a.meters - b.meters) }));
+const formatDistance = m => m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
+const formatTime = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+
+const ELEMENTS = ["neutral", "fire", "water", "grass", "electric", "ice", "ground", "dark", "dragon"];
+const ELEMENT_INFO = {
+  none: ["None", "#5d7ea6"], neutral: ["Neutral", "#d9d0bf"], fire: ["Fire", "#ff7b47"], water: ["Water", "#4aa8ff"],
+  grass: ["Grass", "#73d46c"], electric: ["Electric", "#ffd23f"], ice: ["Ice", "#9eeaff"], ground: ["Ground", "#c98d4e"],
+  dark: ["Dark", "#a47bff"], dragon: ["Dragon", "#e46ab4"],
+};
+const STRONG_AGAINST = { fire: ["grass", "ice"], water: ["fire"], grass: ["ground"], electric: ["water"], ice: ["dragon"],
+  ground: ["electric"], dark: ["neutral"], dragon: ["dark"] };
+const SAMPLE_ENEMY = { name: "Mammorest", level: 38, elements: ["grass"] };
+const SAMPLE_PARTY = [
+  { slot: 1, name: "Lamball", level: 12, elements: ["neutral"] },
+  { slot: 2, name: "Foxparks", level: 10, elements: ["fire"] },
+  { slot: 3, name: "Pengullet", level: 15, elements: ["water", "ice"], active: true },
+  { slot: 4, name: "Sparkit", level: 14, elements: ["electric"] },
+  { slot: 5, name: "Rooby", level: 9, elements: ["fire"], fainted: true },
+];
+const SOURCES = ["auto", "aim", "view", "manual"];
+const SOURCE_LABELS = { auto: "Automatic", aim: "Pal I aim at", view: "Pal in view", manual: "Manual elements" };
+const SOURCE_HINTS = { auto: "Crosshair first, then the Pal fighting you, then the closest in view.",
+  aim: "Uses the Pal under your crosshair.", view: "Uses the closest Pal near the center of the screen.",
+  manual: "Pick the enemy elements yourself to plan ahead." };
+
+const DEFAULTS = {
+  "pilot.mode": "foot", "pilot.category": "all", "pilot.destination": "", "pilot.cruise_height": 60,
+  "pilot.jump": true, "pilot.stop_when_stuck": true, "pilot.fast_travel": true, "pilot.terrain": true, "pilot.pal": "Foxparks",
+  "hud.target_card": true, "hud.arrow": true, "hud.coordinates": true, "hud.hint": true,
+  "hud.minimap": true, "minimap.size": "medium", "minimap.range": 500, "minimap.x": 1, "minimap.y": 0,
+  "battle.card": true, "battle.source": "auto", "battle.manual_first": "fire", "battle.manual_second": "none",
+  "hunt.capture": false, "hunt.range": 40, "hunt.capture_below": 30,
+};
+const HUNT_RANGE = { min: 20, max: 100, step: 10 }, HUNT_WEAK = { min: 10, max: 50, step: 10 };
+const HUNT_DEMO = { name: "Lamball Lv 3", meters: 8, health: 42, spheres: 7 };
+const stepWithin = (value, step, limits) => Math.max(limits.min, Math.min(limits.max, value + step * limits.step));
+const HEIGHT = { min: 20, max: 150, step: 10 };
+const settings = { ...DEFAULTS };
+const ui = { page: "autopilot", focus: {}, remaining: null, frozen: false, hover: null, hunting: false };
+const $ = id => document.getElementById(id);
+
+const chosenPal = () => PALS.find(p => p.name === settings["pilot.pal"]) || PALS[0];
+const listed = () => settings["pilot.category"] === "pal" ? chosenPal().areas
+  : POIS.filter(p => settings["pilot.category"] === "all" ? p.category !== "fast_travel" : p.category === settings["pilot.category"]);
+const destination = () => [...POIS, ...chosenPal().areas].find(p => p.id === settings["pilot.destination"]) || listed()[0];
+const cycle = (values, current, step) => values[(values.indexOf(current) + step + values.length) % values.length];
+const statues = () => POIS.filter(p => p.category === "fast_travel");
+const metersBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * METERS_PER_MAP_UNIT;
+const closest = (point, list) => list.reduce((best, s) => !best || metersBetween(s, point) < metersBetween(best, point) ? s : best, null);
+function route(target = destination()) {
+  if (!settings["pilot.fast_travel"]) return null;
+  const entry = closest(PLAYER, statues()), exit = closest(target, statues().filter(s => s.unlocked));
+  if (!entry || !exit || entry === exit) return null;
+  const entryLeg = metersBetween(entry, PLAYER), exitLeg = metersBetween(exit, target), saved = target.meters - entryLeg - exitLeg;
+  return saved >= Math.max(300, target.meters * 0.25) ? { entry, exit, entryLeg, exitLeg, saved } : null;
+}
+const leg = () => {
+  const target = destination(), trip = ui.trip;
+  if (!trip || trip.stage === "to_destination") return { target, total: trip ? trip.plan.exitLeg : target.meters };
+  return { target: trip.plan.entry, total: trip.plan.entryLeg };
+};
+const progress = () => ui.remaining === null ? 0 : Math.max(0, 1 - ui.remaining / leg().total);
+const elementChip = element => `<span class="el" style="--el:${ELEMENT_INFO[element][1]}"><i></i>${ELEMENT_INFO[element][0]}</span>`;
+
+const multiplierText = value => "x" + Number(value.toFixed(2));
+function elementMultiplier(attack, defender) {
+  return defender.reduce((total, defence) => {
+    if ((STRONG_AGAINST[attack] || []).includes(defence)) return total * 2;
+    if (attack === "neutral") return total;
+    if (attack === defence || (STRONG_AGAINST[defence] || []).includes(attack)) return total * 0.5;
+    return total;
+  }, 1);
+}
+function bestAttack(attacker, defender) {
+  return attacker.elements.map(element => ({ element, value: elementMultiplier(element, defender.elements) }))
+    .sort((a, b) => b.value - a.value)[0];
+}
+function battleTarget() {
+  if (settings["battle.source"] !== "manual") return SAMPLE_ENEMY;
+  const first = settings["battle.manual_first"], second = settings["battle.manual_second"];
+  return { name: "Manual target", elements: second === "none" || second === first ? [first] : [first, second] };
+}
+function matchup() {
+  if (!settings["battle.card"]) return null;
+  const target = battleTarget();
+  const rows = SAMPLE_PARTY.map(pal => {
+    const label = `${pal.name} Lv ${pal.level}`;
+    if (pal.fainted) return { pal, label, verdict: "fainted", detail: "Fainted, revive it first" };
+    const dealt = bestAttack(pal, target), taken = bestAttack(target, pal), ratio = dealt.value / taken.value;
+    return { pal, label, ratio, dealt: dealt.value, verdict: ratio > 1.05 ? "strong" : ratio < 0.95 ? "weak" : "even",
+      detail: `Deals ${multiplierText(dealt.value)} with ${ELEMENT_INFO[dealt.element][0]}, takes ${multiplierText(taken.value)}` };
+  }).sort((a, b) => (b.ratio !== undefined) - (a.ratio !== undefined) || b.ratio - a.ratio || b.dealt - a.dealt
+    || b.pal.level - a.pal.level || a.pal.slot - b.pal.slot);
+  const best = rows[0].ratio !== undefined ? rows.shift() : null;
+  const pick = best && { strong: "Best pick", even: "Safest pick", weak: "Least risky" }[best.verdict];
+  return {
+    title: target.level ? `${target.name} Lv ${target.level}` : target.name,
+    elements: target.elements,
+    weak: ELEMENTS.filter(element => elementMultiplier(element, target.elements) > 1),
+    resisted: ELEMENTS.filter(element => elementMultiplier(element, target.elements) < 1),
+    best, rows,
+    heading: best && `${pick} · ${best.pal.active ? "Already out" : "Slot " + best.pal.slot}`,
+    note: !best ? "No Pal in your party is ready to fight."
+      : best.verdict === "even" ? "No Pal in your party has the edge here."
+      : best.verdict === "weak" ? "Bad matchup for your whole party." : "",
+  };
+}
+function matchupHtml(advice) {
+  const best = advice.best;
+  const chips = list => list.length ? list.map(elementChip).join("") : '<span class="off">None</span>';
+  return `<div class="mu-eyebrow">Matchup</div>
+    <div class="mu-head">${orb(null, "var(--gold)", 24, "paw")}<div><b>${advice.title}</b><div class="els">${advice.elements.map(elementChip).join("")}</div></div></div>
+    <div class="mu-line"><small>Weak</small>${chips(advice.weak)}</div>
+    ${advice.resisted.length ? `<div class="mu-line"><small>Resists</small>${chips(advice.resisted)}</div>` : ""}
+    ${best ? `<div class="mu-best v-${best.verdict}">
+      <div class="mu-best-head"><span>${advice.heading}</span><em>${best.verdict}</em></div>
+      <div class="who">${orb(null, "var(--v)", 20, "paw")}<div><b>${best.label}</b><small>${best.detail}</small></div></div></div>` : ""}
+    <div class="mu-rest">${advice.rows.map(row => `<i>${row.pal.slot}</i><span>${row.label}</span>
+      <em class="v-${row.verdict}">${row.verdict.toUpperCase()}</em>`).join("")}</div>
+    ${advice.note ? `<div class="mu-note">${advice.note}</div>` : ""}`;
+}
+
+const heading = label => ({ kind: "heading", label });
+const locked = (glyph, label, desc) => ({ kind: "locked", glyph, label, desc });
+const keybind = (glyph, label, key) => ({ kind: "key", glyph, label, key });
+const toggle = (key, glyph, label, desc) => ({ kind: "toggle", glyph, label, desc, on: settings[key],
+  change: () => { settings[key] = !settings[key]; } });
+const element = (key, label, desc, values) => ({ kind: "element", glyph: "orb", label, desc, value: settings[key],
+  change: step => { settings[key] = cycle(values, settings[key], step); } });
+
+function palPickerItems() {
+  if (settings["pilot.category"] !== "pal") return [];
+  const current = chosenPal(), position = PALS.indexOf(current);
+  const pick = pal => { settings["pilot.pal"] = pal.name; settings["pilot.destination"] = ""; };
+  const letters = [...new Set(PALS.map(p => p.name[0]))];
+  return [
+    { kind: "choice", glyph: "search", label: "Letter", desc: "Jumps to the first Pal that starts with the next letter.", value: current.name[0],
+      change: step => pick(PALS.find(p => p.name[0] === cycle(letters, current.name[0], step))) },
+    { kind: "choice", glyph: "paw", label: "Pal", desc: "The Pal to look for. The list below shows where it appears, nearest first.", value: current.name,
+      change: step => pick(PALS[(position + step + PALS.length) % PALS.length]) },
+  ];
+}
+
+function autopilotItems() {
+  const running = ui.remaining !== null || Boolean(ui.trip), target = destination();
+  const mode = settings["pilot.mode"], plan = route(target);
+  const clearAfter = change => value => { change(value); settings["pilot.destination"] = ""; };
+  return [
+    { kind: "launch", label: running ? "Stop autopilot" : "Start autopilot", running,
+      desc: running ? "Hands the controls back to you." : `Sets off toward ${target.name}.`, change: () => toggleAutopilot() },
+    heading("Destination"),
+    { kind: "filter", value: settings["pilot.category"], desc: "Which merchants to list.",
+      change: clearAfter(step => { settings["pilot.category"] = cycle(FILTERS, settings["pilot.category"], step); }),
+      set: clearAfter(value => { settings["pilot.category"] = value; }) },
+    ...palPickerItems(),
+    ...listed().slice(0, 5).map(poi => ({ kind: "dest", poi, chosen: poi === target,
+      desc: poi.unlocked === false ? "Not unlocked yet. Walk there once to unlock it."
+        : poi.note ? `${poi.note}. Press → to go to this one.`
+        : poi.verified ? `${CATEGORIES[poi.category].label}. Press → to pick this one.` : "Unverified spot: guides disagree on where this one stands.",
+      change: () => { const moving = running || ui.trip; settings["pilot.destination"] = poi.id;
+        if (moving) { ui.remaining = null; ui.trip = null; toggleAutopilot(); } } })),
+    heading("Travel"),
+    { kind: "choice", glyph: mode === "flying" ? "wing" : "boot", label: "Travel mode",
+      desc: "Flying needs you already riding a flying Pal.",
+      value: mode === "flying" ? "Flying" : "On foot",
+      change: step => { settings["pilot.mode"] = cycle(["foot", "flying"], mode, step); } },
+    { kind: "meter", glyph: "wing", label: "Cruise height", desc: "How high above the start point to fly.",
+      value: settings["pilot.cruise_height"],
+      change: step => { settings["pilot.cruise_height"] = Math.max(HEIGHT.min, Math.min(HEIGHT.max, settings["pilot.cruise_height"] + step * HEIGHT.step)); } },
+    toggle("pilot.jump", "jump", "Jump obstacles", "Hops when the character stops making progress."),
+    toggle("pilot.stop_when_stuck", "anchor", "Stop when stuck", "Gives up after 5 seconds without moving."),
+    toggle("pilot.terrain", "compass", "Avoid sea and mountains", "On foot, plans the walk around water and steep ground instead of a straight line."),
+    heading("Fast travel"),
+    toggle("pilot.fast_travel", "flag", "Use fast travel", "Goes through the nearest statue when that makes the trip shorter."),
+    { kind: "info", glyph: "map", label: "Route", value: plan ? `${plan.entry.name} › ${plan.exit.name}` : "Direct",
+      note: plan ? `saves ${formatDistance(plan.saved)}` : "" },
+    { kind: "info", glyph: "pin", label: "Statues unlocked",
+      value: settings["pilot.fast_travel"] ? `${STATUE_TOTAL - statues().filter(s => !s.unlocked).length} of ${STATUE_TOTAL}` : "Off", note: "" },
+    heading("Coming soon"),
+    locked("wing", "Summon mount", "Calls your flying Pal before leaving."),
+    locked("flag", "Land on arrival", "Comes down and dismounts at the destination."),
+    locked("boot", "Sprint", "Runs while stamina lasts."),
+    locked("shield", "Stop when hit", "Hands the controls back if something attacks you."),
+  ];
+}
+
+function battleItems() {
+  const source = settings["battle.source"];
+  const items = [
+    heading("Matchup"),
+    toggle("battle.card", "shield", "Matchup card", "Ranks your party against the Pal you are about to fight."),
+    { kind: "choice", glyph: "target", label: "Enemy", desc: SOURCE_HINTS[source], value: SOURCE_LABELS[source],
+      change: step => { settings["battle.source"] = cycle(SOURCES, source, step); } },
+  ];
+  if (source === "manual") items.push(
+    heading("Manual enemy"),
+    element("battle.manual_first", "First element", "The element shown next to the enemy name.", ELEMENTS),
+    element("battle.manual_second", "Second element", "Leave on None for a single element Pal.", ["none", ...ELEMENTS]),
+  );
+  return items;
+}
+
+const PAGES = [
+  { id: "autopilot", glyph: "compass", label: "Autopilot", items: autopilotItems },
+  { id: "battle", glyph: "swords", label: "Battle", items: battleItems },
+  { id: "automation", glyph: "repeat", label: "Automation", idle: "Hunting with your own Pals, spheres and health. Nothing spawned, nothing infinite.",
+    items: () => [
+      heading("Hunting"),
+      { kind: "toggle", glyph: "swords", label: "Auto hunt", desc: "Walks to wild Pals nearby and lets your partner fight.",
+        on: ui.hunting, change: () => toggleHunt() },
+      toggle("hunt.capture", "orb", "Capture weakened", "Throws the spheres you already carry."),
+      { kind: "choice", glyph: "compass", label: "Hunt range", desc: "How far from your starting spot it looks for wild Pals.",
+        value: `${settings["hunt.range"]} m`,
+        change: step => { settings["hunt.range"] = stepWithin(settings["hunt.range"], step, HUNT_RANGE); } },
+      { kind: "choice", glyph: "heart", label: "Capture below", desc: "Throws a sphere once the wild Pal is under this much health.",
+        value: `${settings["hunt.capture_below"]}%`,
+        change: step => { settings["hunt.capture_below"] = stepWithin(settings["hunt.capture_below"], step, HUNT_WEAK); } },
+      heading("Errands"),
+      locked("bag", "Pick up drops", "Collects what lies on the ground around you."),
+      locked("run", "Auto run", "Keeps moving forward until you press the key again."),
+    ] },
+  { id: "map", glyph: "map", label: "Map", items: () => [
+      heading("On screen"),
+      toggle("hud.target_card", "banner", "Target card", "Shows who you are heading to, with distance and time."),
+      toggle("hud.arrow", "needle", "Direction arrow", "Points to the destination from the camera."),
+      toggle("hud.coordinates", "compass", "Coordinates", "Your map position in a screen corner."),
+      heading("Minimap"),
+      toggle("hud.minimap", "radar", "Minimap", "A small map of where you are, with your heading and the destinations nearby."),
+      { kind: "action", glyph: "target", label: "Move minimap",
+        desc: "It follows your mouse until you press Insert. The arrow keys nudge it. In this preview you can also drag it.",
+        change: () => startPlacing() },
+      { kind: "choice", glyph: "search", label: "Minimap size", desc: "How big it is drawn on screen.",
+        value: MINIMAP_SIZES[settings["minimap.size"]].label,
+        change: step => { settings["minimap.size"] = cycle(Object.keys(MINIMAP_SIZES), settings["minimap.size"], step); } },
+      { kind: "choice", glyph: "compass", label: "Minimap zoom", desc: "How far around you it shows.",
+        value: formatDistance(settings["minimap.range"]),
+        change: step => { settings["minimap.range"] = cycle(MINIMAP_RANGES, settings["minimap.range"], step); } },
+      heading("Coming soon"),
+      locked("pin", "Map markers", "Merchants, Alphas, effigies and eggs on the map."),
+    ] },
+  { id: "alerts", glyph: "bell", label: "Alerts", idle: "Notices that read what the game already knows. They never change it.",
+    items: () => [
+      heading("Coming soon"),
+      locked("star", "Rare Pal nearby", "Lucky and Alpha Pals that show up near you."),
+      locked("shield", "Base under attack", "Warns you even when you are far away."),
+      locked("heart", "Worker needs care", "Sick, hungry or stressed workers."),
+      locked("egg", "Egg ready", "When an incubator finishes."),
+    ] },
+  { id: "base", glyph: "castle", label: "Base", idle: "How your bases are doing, without walking there.",
+    items: () => [
+      heading("Coming soon"),
+      locked("scroll", "Worker roster", "Who is sick, hungry or idle at each base."),
+      locked("search", "Find stuck Pal", "Shows where a Pal got stuck in the base."),
+    ] },
+  { id: "settings", glyph: "cog", label: "Settings", items: () => [
+      heading("Menu"),
+      toggle("hud.hint", "feather", "Hint on load", "Shows which key opens the menu when a world loads."),
+      { kind: "action", glyph: "restore", label: "Restore defaults", desc: "Puts every option back to its starting value.",
+        change: () => { Object.assign(settings, DEFAULTS); herald("Defaults restored"); } },
+      heading("Keys"),
+      keybind("book", "Open menu", "Insert"),
+      keybind("compass", "Autopilot", "F8"),
+      keybind("swords", "Auto hunt", "F9"),
+      keybind("stop", "Stop everything", "F10"),
+    ] },
+];
+const currentPage = () => PAGES.find(p => p.id === ui.page);
+
+const selector = middle =>
+  `<span class="sel"><button class="tri l" data-step="-1" aria-label="Previous"></button><b>${middle}</b><button class="tri r" data-step="1" aria-label="Next"></button></span>`;
+const slot = (index, focused, row) => `<div class="slot${focused ? " focus" : ""}" data-i="${index}">${row}</div>`;
+
+function itemHtml(item, index, focused) {
+  if (item.kind === "heading") return `<div class="heading">${item.label}</div>`;
+  if (item.kind === "key")
+    return `<div class="row static">${icon(item.glyph, 22)}<span class="lbl">${item.label}</span><kbd>${item.key}</kbd></div>`;
+  if (item.kind === "info")
+    return `<div class="row static">${icon(item.glyph, 22)}<span class="lbl">${item.label}</span><span class="info">${item.value}${item.note ? `<small>${item.note}</small>` : ""}</span></div>`;
+  if (item.kind === "launch")
+    return slot(index, focused, `<div class="row launch${item.running ? " stop" : ""}">${icon(item.running ? "stop" : "play", 18)}<span class="lbl">${item.label}</span><kbd>F8</kbd></div>`);
+  if (item.kind === "filter") {
+    const chips = FILTERS.map(value => value === "all"
+      ? `<button class="chip all${item.value === value ? " on" : ""}" data-v="all">ALL</button>`
+      : `<button class="chip${item.value === value ? " on" : ""}" data-v="${value}" title="${CATEGORIES[value].label}">${orb(CATEGORIES[value].image, CATEGORIES[value].ring, 16, CATEGORIES[value].glyph)}</button>`).join("");
+    const name = item.value === "all" ? "All merchants" : CATEGORIES[item.value].label;
+    return slot(index, focused, `<div class="row"><div class="chips">${chips}</div><span class="chip-name">${name}</span></div>`);
+  }
+  if (item.kind === "dest") {
+    const poi = item.poi, category = CATEGORIES[poi.category];
+    const mark = poi.unlocked === false ? '<i class="q" title="Not unlocked yet">!</i>' : poi.verified ? "" : '<i class="q" title="Unverified spot">?</i>';
+    return slot(index, focused, `<div class="row dest${item.chosen ? " chosen" : ""}">${orb(category.image, category.ring, 18, category.glyph)}
+      <span class="lbl">${poi.name}${mark}</span>
+      <span class="far">${icon("needle", 18, 0, `transform:rotate(${poi.bearing}deg)`)}${formatDistance(poi.meters)}<small>${poi.cardinal}</small></span></div>`);
+  }
+  if (item.kind === "choice")
+    return slot(index, focused, `<div class="row">${icon(item.glyph, 22)}<span class="lbl">${item.label}</span>${selector(item.value)}</div>`);
+  if (item.kind === "element") {
+    const [name, color] = ELEMENT_INFO[item.value];
+    const gem = item.value === "none" ? '<i class="gem"></i>' : `<i class="gem tint" style="--el:${color}"></i>`;
+    return slot(index, focused, `<div class="row">${icon(item.glyph, 22)}<span class="lbl">${item.label}</span>${selector(`${gem}${name}`)}</div>`);
+  }
+  if (item.kind === "meter") {
+    const steps = (HEIGHT.max - HEIGHT.min) / HEIGHT.step + 1, filled = (item.value - HEIGHT.min) / HEIGHT.step + 1;
+    const pips = Array.from({ length: steps }, (_, n) => `<i class="${n < filled ? "on" : ""}"></i>`).join("");
+    return slot(index, focused, `<div class="row">${icon(item.glyph, 22)}<span class="lbl">${item.label}</span>${selector(`<span class="pips">${pips}</span><span class="num">${item.value} m</span>`)}</div>`);
+  }
+  if (item.kind === "toggle")
+    return slot(index, focused, `<div class="row">${icon(item.glyph, 22)}<span class="lbl">${item.label}</span>${selector(`<i class="gem${item.on ? " on" : ""}"></i>${item.on ? "On" : '<span class="off">Off</span>'}`)}</div>`);
+  if (item.kind === "action")
+    return slot(index, focused, `<div class="row">${icon(item.glyph, 22)}<span class="lbl">${item.label}</span><kbd>→</kbd></div>`);
+  return "";
+}
+
+function listHtml(items, focused) {
+  const parts = [];
+  for (let index = 0; index < items.length;) {
+    if (items[index].kind === "locked") {
+      let tiles = "";
+      for (; index < items.length && items[index].kind === "locked"; index++) {
+        const item = items[index];
+        tiles += `<div class="seal" data-desc="${item.desc}">${icon(item.glyph, 20)}<span>${item.label}</span>${icon("lock", 16, 2)}</div>`;
+      }
+      parts.push(`<div class="seals">${tiles}</div>`);
+      continue;
+    }
+    parts.push(itemHtml(items[index], index, index === focused));
+    index++;
+  }
+  return parts.map((part, n) => part.replace(/^<div class="/, `<div style="--n:${n}" class="`)).join("");
+}
+
+function chartHtml(target) {
+  const W = 372, H = 160, pad = 30;
+  const ax = PLAYER.x, ay = -PLAYER.y, bx = target.x, by = -target.y;
+  const scale = Math.min((W - pad * 2) / Math.max(Math.abs(bx - ax), 1), (H - pad * 2) / Math.max(Math.abs(by - ay), 1), 2.6);
+  const cx = (ax + bx) / 2, cy = (ay + by) / 2;
+  const x1 = W / 2 + (ax - cx) * scale, y1 = H / 2 + (ay - cy) * scale;
+  const x2 = W / 2 + (bx - cx) * scale, y2 = H / 2 + (by - cy) * scale;
+  const mx = (x1 + x2) / 2 + (y2 - y1) * .22, my = (y1 + y2) / 2 - (x2 - x1) * .22;
+  const t = progress(), u = 1 - t;
+  const qx = u * u * x1 + 2 * u * t * mx + t * t * x2, qy = u * u * y1 + 2 * u * t * my + t * t * y2;
+  const tx = 2 * u * (mx - x1) + 2 * t * (x2 - mx), ty = 2 * u * (my - y1) + 2 * t * (y2 - my);
+  const facing = Math.atan2(tx, -ty) * 180 / Math.PI;
+  let grid = "";
+  for (let x = 12; x < W; x += 24) grid += `M${x} 0V${H}`;
+  for (let y = 8; y < H; y += 24) grid += `M0 ${y}H${W}`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+    <defs><radialGradient id="sea" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#174683"/><stop offset="1" stop-color="#071a3f"/></radialGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#sea)"/>
+    <path d="${grid}" stroke="rgba(196,228,255,.07)"/>
+    <g fill="none" stroke="rgba(236,200,120,.25)"><circle cx="${qx}" cy="${qy}" r="22"/><circle cx="${qx}" cy="${qy}" r="44" stroke-dasharray="2 5"/></g>
+    <path d="M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}" fill="none" stroke="#ecc878" stroke-width="3" stroke-dasharray=".5 9" stroke-linecap="round"/>
+    <g transform="translate(${x2} ${y2})"><circle r="9" fill="rgba(236,200,120,.2)"/><path d="M0 0V-24" stroke="#ecc878" stroke-width="2.4"/><path d="M0 -24h15l-4 5 4 5H0z" fill="#ecc878"/><circle r="3.5" fill="#ecc878"/></g>
+    <g transform="translate(${qx} ${qy}) rotate(${facing})"><path d="M0 -11L8 9 0 4-8 9z" fill="#fff" stroke="#06111f" stroke-width="2" stroke-linejoin="round"/></g>
+    <g transform="translate(${W - 22} ${H - 24})" fill="#ecc878" opacity=".75"><path d="M0 -12L2.6 -2.6 12 0 2.6 2.6 0 12-2.6 2.6-12 0-2.6-2.6z"/>
+      <text y="-15" text-anchor="middle" font-family="Cinzel, serif" font-size="10" font-weight="800">N</text></g>
+  </svg>`;
+}
+
+function codexHtml(page, items, focused) {
+  const lore = ui.hover || (focused >= 0 ? items[focused].desc : page.idle) || "";
+  const loreHtml = `<div class="lore">${icon("feather", 22)}<span>${lore}</span></div>`;
+  if (page.id === "autopilot") {
+    const target = destination(), category = CATEGORIES[target.category], mode = settings["pilot.mode"];
+    const left = ui.remaining !== null ? ui.remaining : target.meters;
+    return `<div class="medal" style="--ring:${category.ring}">${orb(category.image, category.ring, 40, category.glyph)}</div>
+      <h2>${target.name}</h2>
+      <div class="ribbon" style="color:${category.ring}">${category.label}</div>
+      <div class="stats">
+        <div class="stat">${icon("needle", 20, 0, `transform:rotate(${target.bearing}deg)`)}${formatDistance(left)}<small>${target.cardinal}</small></div>
+        <div class="stat">${icon("hourglass", 20)}${formatTime(left / SPEED[mode])}<small>${icon(mode === "flying" ? "wing" : "boot", 16)}</small></div>
+      </div>
+      <div class="chart">${chartHtml(target)}</div>${loreHtml}`;
+  }
+  if (page.id === "battle") {
+    const advice = matchup();
+    const card = advice ? `<div class="mu-wide">${matchupHtml(advice)}</div>`
+      : `<div class="medal emblem"><span class="orb">${icon("shield", 50, 1.4)}</span></div><div class="mu-empty">Card is off</div>`;
+    return `${card}<div class="spacer"></div>${loreHtml}`;
+  }
+  const features = items.filter(item => item.change || item.kind === "locked");
+  const ready = features.filter(item => item.change).length;
+  const gems = features.map(item => `<i class="gem${item.change ? " on" : ""}"></i>`).join("");
+  return `<div class="medal emblem"><span class="orb">${icon(page.glyph, 50, 1.4)}</span></div>
+    <h2>${page.label}</h2>
+    <div class="ready"><div class="gems">${gems}</div><b>${ready} / ${features.length}</b><small>Ready</small></div>
+    <div class="spacer"></div>${loreHtml}`;
+}
+
+let view = { items: [], selectable: [], focused: -1 };
+let lastTabs = "", lastCodex = "";
+
+function render(enter = false) {
+  const page = currentPage(), items = page.items();
+  const selectable = items.map((item, index) => item.change ? index : -1).filter(index => index >= 0);
+  const position = Math.min(ui.focus[page.id] || 0, Math.max(selectable.length - 1, 0));
+  const focused = selectable.length ? selectable[position] : -1;
+  view = { items, selectable, focused };
+  const tabs = `<kbd>PgUp</kbd>${PAGES.map(p => `<button class="tab${p.id === ui.page ? " on" : ""}" data-page="${p.id}" title="${p.label}">
+      <span class="medal-s">${icon(p.glyph, 22)}</span><span>${p.label}</span></button>`).join("")}<kbd>PgDn</kbd>`;
+  if (tabs !== lastTabs) { $("tabs").innerHTML = tabs; lastTabs = tabs; }
+  const list = $("list"), scroll = list.scrollTop;
+  list.innerHTML = listHtml(items, focused);
+  if (enter) {
+    list.classList.remove("enter");
+    void list.offsetWidth;
+    list.classList.add("enter");
+    list.scrollTop = 0;
+  } else {
+    list.scrollTop = scroll;
+  }
+  renderCodex();
+  renderHud();
+}
+function renderCodex() {
+  const page = currentPage();
+  $("codex").classList.toggle("plain", page.id === "battle" && matchup() !== null);
+  const html = codexHtml(page, view.items, view.focused);
+  if (html !== lastCodex) { $("codex-body").innerHTML = html; lastCodex = html; }
+}
+
+function tripHtml(trip) {
+  const stage = { to_entry: 0, at_entry: 1, to_destination: 2 }[trip.stage];
+  const steps = [["Go to", trip.plan.entry.name], ["Fast travel to", trip.plan.exit.name], ["Go to", destination().name]];
+  const boxes = steps.map(([title, name], index) => `<div class="trip-step${index === stage ? " on" : index < stage ? " done" : ""}">
+      <small>${index + 1} · ${title}${index < stage ? " · done" : ""}</small><b>${name}</b></div>`).join("");
+  const exit = trip.plan.exit;
+  const prompt = stage === 1 ? `<div class="trip-prompt">Open the statue and pick ${exit.name} (${exit.x}, ${exit.y})</div>` : "";
+  return `<div class="trip-steps">${boxes}</div>${prompt}`;
+}
+
+function renderHud() {
+  const running = ui.remaining !== null, target = leg().target, category = CATEGORIES[target.category];
+  const mode = settings["pilot.mode"], advice = matchup();
+  $("trip").classList.toggle("show", Boolean(ui.trip));
+  $("trip").innerHTML = ui.trip ? tripHtml(ui.trip) : "";
+  $("quest").classList.toggle("show", ui.hunting || (running && settings["hud.target_card"]));
+  if (ui.hunting) $("quest").innerHTML = huntHtml();
+  $("needle").classList.toggle("show", running && settings["hud.arrow"]);
+  $("matchup").classList.toggle("show", advice !== null);
+  $("matchup").innerHTML = advice ? matchupHtml(advice) : "";
+  $("coords").innerHTML = settings["hud.coordinates"] ? `${icon("compass", 18)}${PLAYER.x}, ${PLAYER.y}` : "";
+  $("hint").style.visibility = settings["hud.hint"] ? "visible" : "hidden";
+  renderMinimap();
+  if (!running) return;
+  $("needle-shape").setAttribute("transform", `rotate(${target.bearing})`);
+  $("quest").innerHTML = `<div>${orb(category.image, category.ring, 26, category.glyph)}
+    <div class="q-text">
+      <small>${icon(mode === "flying" ? "wing" : "boot", 14)}Autopilot · ${mode === "flying" ? "Flying" : "On foot"}</small>
+      <b>${target.name}</b>
+      <div class="q-line">${icon("needle", 16, 0, `transform:rotate(${target.bearing}deg)`)}<em>${formatDistance(ui.remaining)} ${target.cardinal}</em>${icon("hourglass", 16)}<em>${formatTime(ui.remaining / SPEED[mode])}</em></div>
+      <div class="q-bar"><i style="width:${Math.round(100 * progress())}%"></i></div>
+    </div><kbd>F8</kbd></div>`;
+}
+
+const MINIMAP_SIZES = { small: { label: "Small", px: 180 }, medium: { label: "Medium", px: 240 }, large: { label: "Large", px: 320 } };
+const MINIMAP_RANGES = [250, 500, 1000, 2000];
+const MINIMAP_NUDGE = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.04], ArrowDown: [0, 0.04] };
+const HUD_SCALE = 941 / 1080;
+const LAND = [
+  ["#3f8f58", [[-140, -640], [-40, -700], [90, -690], [210, -640], [300, -560], [330, -450], [290, -340], [200, -270], [80, -250], [-30, -290], [-130, -360], [-190, -470], [-180, -570]]],
+  ["#6bb36a", [[20, -520], [110, -540], [170, -480], [150, -410], [70, -380], [10, -430]]],
+  ["#c9b983", [[150, -620], [215, -600], [250, -545], [205, -520], [160, -560]]],
+  ["#2f6fb8", [[96, -468], [128, -478], [140, -452], [114, -438]]],
+  ["#3f8f58", [[380, -250], [440, -270], [470, -220], [420, -180], [370, -200]]],
+  ["#3f8f58", [[-420, -420], [-360, -450], [-330, -400], [-380, -360]]],
+];
+const ROAD = [[-100, -600], [-10, -520], [76, -474], [130, -400], [200, -300]];
+const clampUnit = value => Math.max(0, Math.min(1, value));
+let grip = null, lastMinimap = "";
+
+function minimapBox() {
+  const size = Math.round(MINIMAP_SIZES[settings["minimap.size"]].px * HUD_SCALE), margin = Math.round(24 * HUD_SCALE);
+  const roomX = 1672 - size - 4 - margin * 2, roomY = 941 - size - 27 - margin * 2;
+  return { size, margin, roomX, roomY, left: margin + settings["minimap.x"] * roomX, top: margin + settings["minimap.y"] * roomY };
+}
+function minimapTarget() {
+  return ui.remaining !== null || ui.trip ? leg().target : POIS.find(p => p.id === settings["pilot.destination"]);
+}
+function minimapHtml() {
+  const size = minimapBox().size, half = size / 2, reach = settings["minimap.range"] / METERS_PER_MAP_UNIT;
+  const spot = (x, y) => [half + (x - PLAYER.x) / reach * half, half - (y - PLAYER.y) / reach * half];
+  const path = points => points.map(([x, y], n) => (n ? "L" : "M") + spot(x, y).map(v => v.toFixed(1)).join(" ")).join("");
+  const target = minimapTarget();
+  let grid = "", marks = "";
+  for (let n = 1; n < 4; n++) grid += `M${size * n / 4} 0V${size}M0 ${size * n / 4}H${size}`;
+  for (const poi of POIS) {
+    if (poi === target) continue;
+    const [x, y] = spot(poi.x, poi.y);
+    if (x < 0 || y < 0 || x > size || y > size) continue;
+    marks += `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})" fill="${CATEGORIES[poi.category].ring}" stroke="#1a1004" stroke-width="1.5"/>`;
+  }
+  let heading = 35;
+  if (target) {
+    const inset = 9, [x, y] = spot(target.x, target.y).map(v => Math.max(inset, Math.min(size - inset, v)));
+    heading = target.bearing;
+    marks += `<path d="M${half} ${half}L${x} ${y}" stroke="#ecc878" stroke-width="2"/>
+      <rect x="${x - 6}" y="${y - 6}" width="12" height="12" transform="rotate(45 ${x} ${y})" fill="#ecc878" stroke="#1a1004" stroke-width="2"/>`;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <defs><radialGradient id="mini-sea" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#1d569c"/><stop offset="1" stop-color="#0a2552"/></radialGradient></defs>
+    <rect width="${size}" height="${size}" fill="url(#mini-sea)"/>
+    ${LAND.map(([fill, points]) => `<path d="${path(points)}Z" fill="${fill}" stroke="${fill}" stroke-width="10" stroke-linejoin="round"/>`).join("")}
+    <path d="${path(ROAD)}" fill="none" stroke="#e8d7a6" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" opacity=".8"/>
+    <path d="${grid}" stroke="rgba(196,228,255,.1)"/>
+    ${marks}
+    <g transform="translate(${half} ${half}) rotate(${heading})"><path d="M0 -12L8 9 0 4-8 9z" fill="#fff" stroke="#06111f" stroke-width="2" stroke-linejoin="round"/></g>
+    <rect x="${half - 11}" y="4" width="22" height="18" fill="rgba(5,16,38,.78)"/>
+    <text x="${half}" y="18" text-anchor="middle" font-family="Cinzel, serif" font-size="13" font-weight="800" fill="#ecc878">N</text>
+  </svg><div class="minimap-foot"><span>${PLAYER.x}, ${PLAYER.y}</span><small>${formatDistance(settings["minimap.range"])}</small></div>`;
+}
+function placeMinimap() {
+  const box = minimapBox(), node = $("minimap");
+  node.style.left = box.left + "px";
+  node.style.top = box.top + "px";
+}
+function renderMinimap() {
+  const node = $("minimap"), shown = settings["hud.minimap"];
+  node.classList.toggle("show", shown);
+  node.classList.toggle("moving", Boolean(ui.placing || grip));
+  $("placing").classList.toggle("show", Boolean(ui.placing));
+  if (!shown) return;
+  const html = minimapHtml();
+  if (html !== lastMinimap) { node.innerHTML = html; lastMinimap = html; }
+  placeMinimap();
+}
+function startPlacing() {
+  if (ui.remaining !== null || ui.trip) return herald("Stop autopilot before moving the minimap");
+  ui.placing = { x: settings["minimap.x"], y: settings["minimap.y"], shown: settings["hud.minimap"] };
+  settings["hud.minimap"] = true;
+  document.body.classList.add("closed");
+}
+function finishPlacing(keep) {
+  const origin = ui.placing;
+  ui.placing = null;
+  if (!keep) Object.assign(settings, { "minimap.x": origin.x, "minimap.y": origin.y, "hud.minimap": origin.shown });
+  herald(keep ? "Minimap placed" : "Minimap put back");
+  render();
+}
+function placingKey(key) {
+  if (key === "Insert") finishPlacing(true);
+  else if (key === "F10" || key === "Escape") finishPlacing(false);
+  else if (key === "F8") return finishPlacing(true), false;
+  else if (MINIMAP_NUDGE[key]) {
+    settings["minimap.x"] = clampUnit(settings["minimap.x"] + MINIMAP_NUDGE[key][0]);
+    settings["minimap.y"] = clampUnit(settings["minimap.y"] + MINIMAP_NUDGE[key][1]);
+    placeMinimap();
+  } else return ["Enter", "PageUp", "PageDown"].includes(key);
+  return true;
+}
+function screenPoint(event) {
+  const box = $("screen").getBoundingClientRect(), scale = box.width / 1672;
+  return { x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale };
+}
+$("minimap").addEventListener("pointerdown", event => {
+  const point = screenPoint(event), box = minimapBox();
+  grip = { x: point.x - box.left, y: point.y - box.top };
+  $("minimap").setPointerCapture(event.pointerId);
+  $("minimap").classList.add("moving");
+  event.preventDefault();
+});
+window.addEventListener("pointermove", event => {
+  if (!grip && !ui.placing) return;
+  const point = screenPoint(event), box = minimapBox();
+  const hold = grip || { x: box.size / 2, y: box.size / 2 };
+  settings["minimap.x"] = clampUnit((point.x - hold.x - box.margin) / box.roomX);
+  settings["minimap.y"] = clampUnit((point.y - hold.y - box.margin) / box.roomY);
+  placeMinimap();
+});
+window.addEventListener("pointerup", () => {
+  if (!grip) return;
+  grip = null;
+  $("minimap").classList.toggle("moving", Boolean(ui.placing));
+});
+
+let heraldTimer = 0;
+function herald(text) {
+  $("herald").textContent = text;
+  $("herald").classList.add("show");
+  clearTimeout(heraldTimer);
+  heraldTimer = setTimeout(() => $("herald").classList.remove("show"), 1800);
+}
+
+function huntHtml() {
+  const spheres = settings["hunt.capture"] ? `${icon("orb", 16)}<em>${HUNT_DEMO.spheres}</em>` : "";
+  return `<div>${orb(null, "var(--gold)", 26, "paw")}
+    <div class="q-text">
+      <small>${icon("swords", 14)}Auto hunt · Partner fighting</small>
+      <b>${HUNT_DEMO.name}</b>
+      <div class="q-line">${icon("needle", 16)}<em>${HUNT_DEMO.meters} m</em>${icon("heart", 16)}<em>${HUNT_DEMO.health}%</em>${spheres}</div>
+      <div class="q-bar"><i style="width:${HUNT_DEMO.health}%"></i></div>
+    </div><kbd>F9</kbd></div>`;
+}
+function toggleHunt() {
+  ui.hunting = !ui.hunting;
+  if (ui.hunting) {
+    ui.remaining = null;
+    ui.trip = null;
+  }
+  herald(ui.hunting ? `Auto hunt on, looking within ${settings["hunt.range"]} m` : "Auto hunt off");
+  render();
+}
+function toggleAutopilot() {
+  const target = destination(), moving = ui.remaining !== null || Boolean(ui.trip);
+  const plan = moving ? null : route(target);
+  ui.hunting = false;
+  ui.frozen = false;
+  ui.trip = plan ? { stage: "to_entry", plan } : null;
+  ui.remaining = moving ? null : plan ? plan.entryLeg : target.meters;
+  herald(moving ? "Autopilot off" : plan ? `Heading to the fast travel at ${plan.entry.name}` : `Heading to ${target.name}`);
+  render();
+}
+function stopEverything() {
+  ui.remaining = null;
+  ui.trip = null;
+  ui.hunting = false;
+  herald("Everything stopped");
+  render();
+}
+function waitAtStatue(trip) {
+  trip.stage = "at_entry";
+  ui.remaining = null;
+  herald(`Fast travel to ${trip.plan.exit.name}`);
+  setTimeout(() => {
+    if (ui.trip !== trip || ui.frozen) return;
+    trip.stage = "to_destination";
+    ui.remaining = trip.plan.exitLeg;
+    herald(`Continuing to ${destination().name}`);
+    render();
+  }, 3200);
+}
+function toggleMenu() {
+  document.body.classList.toggle("closed");
+}
+function goTo(id) {
+  ui.page = id;
+  ui.hover = null;
+  render(true);
+}
+function turnPage(step) {
+  goTo(cycle(PAGES.map(p => p.id), ui.page, step));
+}
+function moveFocus(step) {
+  const count = view.selectable.length;
+  if (!count) return;
+  ui.focus[ui.page] = ((ui.focus[ui.page] || 0) + step + count) % count;
+  render();
+  const marked = $("list").querySelector(".focus");
+  if (marked) marked.scrollIntoView({ block: "nearest" });
+}
+function changeFocused(step) {
+  if (view.focused < 0) return;
+  view.items[view.focused].change(step);
+  render();
+}
+
+setInterval(() => {
+  if (ui.remaining === null || ui.frozen) return;
+  ui.remaining -= SPEED[settings["pilot.mode"]] * 0.25 * PREVIEW_SPEEDUP;
+  if (ui.remaining <= 4) {
+    if (ui.trip && ui.trip.stage === "to_entry") {
+      waitAtStatue(ui.trip);
+      return render();
+    }
+    const name = destination().name;
+    ui.remaining = null;
+    ui.trip = null;
+    herald(`Arrived at ${name}`);
+    return render();
+  }
+  renderHud();
+  if (ui.page === "autopilot") renderCodex();
+}, 250);
+
+document.addEventListener("click", event => {
+  const tab = event.target.closest("[data-page]");
+  if (tab) return goTo(tab.dataset.page);
+  if (event.target.closest("[data-close]") || event.target.closest("#hint")) return toggleMenu();
+  const holder = event.target.closest("[data-i]");
+  if (!holder) return;
+  const index = Number(holder.dataset.i), item = view.items[index];
+  if (!item || !item.change) return;
+  ui.focus[ui.page] = view.selectable.indexOf(index);
+  const value = event.target.closest("[data-v]"), step = event.target.closest("[data-step]");
+  if (value && item.set) item.set(value.dataset.v);
+  else if (step) item.change(Number(step.dataset.step));
+  else if (["toggle", "dest", "action"].includes(item.kind)) item.change(1);
+  else if (item.kind === "launch") return item.change(1);
+  render();
+});
+document.addEventListener("mouseover", event => {
+  const tile = event.target.closest("[data-desc]");
+  const hover = tile ? tile.dataset.desc : null;
+  if (hover === ui.hover) return;
+  ui.hover = hover;
+  renderCodex();
+});
+window.addEventListener("keydown", event => {
+  const actions = {
+    Insert: toggleMenu,
+    Escape: () => document.body.classList.add("closed"),
+    F8: toggleAutopilot,
+    F9: toggleHunt,
+    F10: stopEverything,
+    ArrowUp: () => moveFocus(-1),
+    ArrowDown: () => moveFocus(1),
+    ArrowLeft: () => changeFocused(-1),
+    ArrowRight: () => changeFocused(1),
+    Enter: () => changeFocused(1),
+    PageUp: () => turnPage(-1),
+    PageDown: () => turnPage(1),
+  };
+  if (ui.placing && placingKey(event.key)) return event.preventDefault();
+  const action = actions[event.key];
+  if (!action) return;
+  event.preventDefault();
+  action();
+});
+
+const CORNER = document.querySelector(".corner.tl");
+for (const copy of document.querySelectorAll(".corner:not(.tl)")) {
+  copy.setAttribute("fill", "none");
+  copy.setAttribute("stroke", "currentColor");
+  copy.setAttribute("stroke-linecap", "round");
+  copy.innerHTML = CORNER.innerHTML;
+}
+$("brand").innerHTML = `<svg viewBox="0 0 48 48" width="52" height="52" fill="none" aria-hidden="true">
+    <defs><radialGradient id="globe" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#b8ecff"/><stop offset=".45" stop-color="#3497f2"/><stop offset="1" stop-color="#0b2d6b"/></radialGradient></defs>
+    <circle cx="24" cy="24" r="21" fill="rgba(4,14,34,.6)" stroke="#ecc878" stroke-width="1.5"/>
+    <g stroke="#ecc878" stroke-width="1.5"><ellipse cx="24" cy="24" rx="16" ry="6" transform="rotate(-24 24 24)"/>
+      <ellipse cx="24" cy="24" rx="6" ry="16" transform="rotate(-24 24 24)"/><path d="M24 3v5M24 40v5"/></g>
+    <circle cx="24" cy="24" r="7" fill="url(#globe)"/>
+  </svg><b>ENCOSTED</b>`;
+let halo = '<circle r="104" stroke="rgba(236,200,120,.22)" fill="none"/><circle r="92" stroke="rgba(236,200,120,.34)" stroke-dasharray="1.5 6" fill="none"/><circle r="80" stroke="rgba(196,228,255,.12)" fill="none"/>';
+for (let n = 0; n < 36; n++) {
+  const angle = n * 10 * Math.PI / 180, inner = n % 3 ? 99 : 95;
+  halo += `<path d="M${(Math.sin(angle) * inner).toFixed(1)} ${(-Math.cos(angle) * inner).toFixed(1)}L${(Math.sin(angle) * 104).toFixed(1)} ${(-Math.cos(angle) * 104).toFixed(1)}" stroke="rgba(236,200,120,.4)"/>`;
+}
+for (const angle of [0, 90, 180, 270])
+  halo += `<rect x="-4" y="-108" width="8" height="8" transform="rotate(${angle}) rotate(45 0 -104)" fill="#ecc878"/>`;
+$("halo").innerHTML = halo;
+
+function fit() {
+  $("screen").style.transform = `scale(${Math.min(window.innerWidth / 1672, window.innerHeight / 941)})`;
+}
+window.addEventListener("resize", fit);
+if (PAGES.some(p => p.id === params.get("page"))) ui.page = params.get("page");
+if (params.get("travel")) {
+  settings["pilot.mode"] = params.get("travel") === "flying" ? "flying" : "foot";
+  ui.remaining = destination().meters * 0.6;
+  ui.frozen = true;
+}
+if (SOURCES.includes(params.get("enemy"))) settings["battle.source"] = params.get("enemy");
+if (PALS.some(p => p.name === params.get("pal"))) {
+  settings["pilot.category"] = "pal";
+  settings["pilot.pal"] = params.get("pal");
+}
+if (["go", "wait", "demo"].includes(params.get("trip"))) {
+  const state = params.get("trip");
+  settings["pilot.destination"] = POIS.find(p => p.name === "Duneshelter" && p.category === "pal_merchant").id;
+  const plan = route();
+  ui.trip = { stage: state === "wait" ? "at_entry" : "to_entry", plan };
+  ui.remaining = state === "wait" ? null : state === "demo" ? plan.entryLeg : plan.entryLeg * 0.6;
+  ui.frozen = state !== "demo";
+}
+if (params.get("hunt")) {
+  ui.hunting = true;
+  settings["hunt.capture"] = params.get("hunt") === "capture";
+}
+if (params.get("menu") === "closed") document.body.classList.add("closed");
+if (params.get("minimap") === "off") settings["hud.minimap"] = false;
+if (params.get("minimap") === "move") startPlacing();
+fit();
+render(true);
+</script>
+</body>
+</html>
