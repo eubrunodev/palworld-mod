@@ -2,7 +2,7 @@ local Unreal = require("encosted.game.unreal")
 
 local Player = {}
 
-local attempt, controller, pawn_of, mount_of = Unreal.attempt, Unreal.controller, Unreal.pawn_of, Unreal.mount_of
+local call, controller, pawn_of, mount_of = Unreal.call, Unreal.controller, Unreal.pawn_of, Unreal.mount_of
 
 function Player.sample(now)
     local player_controller = controller()
@@ -10,8 +10,8 @@ function Player.sample(now)
     if not pawn then
         return nil
     end
-    local location = attempt(function() return pawn:K2_GetActorLocation() end)
-    local rotation = attempt(function() return player_controller:GetControlRotation() end)
+    local location = call(pawn, "K2_GetActorLocation")
+    local rotation = call(player_controller, "GetControlRotation")
     if not (location and location.X and location.Y and location.Z and rotation and rotation.Yaw) then
         return nil
     end
@@ -32,11 +32,9 @@ function Player.apply(command)
     if not pawn then
         return false
     end
-    local rotation = attempt(function() return player_controller:GetControlRotation() end)
+    local rotation = call(player_controller, "GetControlRotation")
     local pitch = rotation and rotation.Pitch or 0.0
-    attempt(function()
-        player_controller:SetControlRotation({ Pitch = pitch, Yaw = command.yaw, Roll = 0.0 })
-    end)
+    call(player_controller, "SetControlRotation", { Pitch = pitch, Yaw = command.yaw, Roll = 0.0 })
 
     local angle = math.rad(command.yaw)
     local direction = {
@@ -46,11 +44,11 @@ function Player.apply(command)
     }
     local mount = mount_of(pawn)
     if mount then
-        attempt(function() mount:AddMovementInput(direction, 1.0, false) end)
+        call(mount, "AddMovementInput", direction, 1.0, false)
     end
-    attempt(function() pawn:AddMovementInput(direction, 1.0, false) end)
+    call(pawn, "AddMovementInput", direction, 1.0, false)
     if command.jump then
-        attempt(function() pawn:Jump() end)
+        call(pawn, "Jump")
     end
     return true
 end

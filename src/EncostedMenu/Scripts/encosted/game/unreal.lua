@@ -1,6 +1,27 @@
 local UEHelpers = require("UEHelpers")
+local Journal = require("encosted.game.journal")
 
 local Unreal = {}
+
+-- UE4SS 3.0.x copies the parameters and return value of every UFunction called from Lua
+-- into a fixed 512 byte buffer on the stack. A function that needs more overruns the
+-- buffer and Windows closes the game at once; pcall cannot catch it.
+-- PalUtility:GetOptionWorldSettings (534 bytes) crashed the game this way.
+-- Unreal.call and Unreal.try measure each function once by reflection and refuse any that
+-- does not fit. The measure is a lower bound (no trailing padding), so it keeps a margin.
+local PARAMETER_BUFFER = 512
+local MARGIN = 16
+local NESTING_LIMIT = 12
+local SIZES = {
+    BoolProperty = 1, ByteProperty = 1, Int8Property = 1, EnumProperty = 1,
+    Int16Property = 2, UInt16Property = 2, IntProperty = 4, UInt32Property = 4, FloatProperty = 4,
+    Int64Property = 8, UInt64Property = 8, DoubleProperty = 8, NameProperty = 8,
+    ObjectProperty = 8, ObjectPtrProperty = 8, ClassProperty = 8, ClassPtrProperty = 8, WeakObjectProperty = 8,
+    InterfaceProperty = 16, StrProperty = 16, ArrayProperty = 16, DelegateProperty = 16,
+    MulticastInlineDelegateProperty = 16, MulticastSparseDelegateProperty = 1,
+    TextProperty = 24, LazyObjectProperty = 24, FieldPathProperty = 32,
+    SoftObjectProperty = 40, SoftClassProperty = 40, MapProperty = 80, SetProperty = 80,
+}
 
 function Unreal.attempt(action)
     local ok, result = pcall(action)
@@ -13,6 +34,133 @@ end
 function Unreal.usable(object)
     return object ~= nil and Unreal.attempt(function() return object:IsValid() end) == true
 end
+
+local struct_sizes = {}
+local verdicts = {}
+
+local function property_kind(property)
+    local ok, full = pcall(property.GetFullName, property)
+    return ok and type(full) == "string" and full:match("^(%S+) ") or nil
+end
+
+local struct_size
+
+local function property_size(property, depth)
+    local kind = property_kind(property)
+    if kind == "StructProperty" then
+        local ok, inner = pcall(property.GetStruct, property)
+        return ok and inner and struct_size(inner, depth + 1) or nil
+    end
+    return kind and (SIZES[kind] or 1) or nil
+end
+
+local function extent(container, depth)
+    local size, broken = 0, false
+    local ok = pcall(container.ForEachProperty, container, function(property)
+        local okay, offset = pcall(property.GetOffset_Internal, property)
+        local length = okay and type(offset) == "number" and property_size(property, depth)
+        if not length then
+            broken = true
+        elseif offset + length > size then
+            size = offset + length
+        end
+    end)
+    if not ok or broken then
+        return nil
+    end
+    return size
+end
+
+function struct_size(struct, depth)
+    local okay, key = pcall(struct.GetFullName, struct)
+    key = okay and key or nil
+    if key and struct_sizes[key] then
+        return struct_sizes[key]
+    end
+    if depth > NESTING_LIMIT then
+        return nil
+    end
+    local size, current = 0, struct
+    while current and size == 0 do
+        size = extent(current, depth)
+        if size == nil then
+            return nil
+        end
+        if size == 0 then
+            local ok, parent = pcall(current.GetSuperStruct, current)
+            current = ok and Unreal.usable(parent) and parent or nil
+        end
+    end
+    if key then
+        struct_sizes[key] = size
+    end
+    return size
+end
+
+local function function_key(method)
+    local ok, address = pcall(method.GetAddress, method)
+    if ok and address ~= nil then
+        return address
+    end
+    local okay, full = pcall(method.GetFullName, method)
+    return okay and full or nil
+end
+
+local function allowed(method, name)
+    local key = function_key(method)
+    if key == nil then
+        Journal.note("guard", name, name .. " skipped, the game function could not be identified")
+        return false
+    end
+    local verdict = verdicts[key]
+    if verdict == nil then
+        local size = extent(method, 0)
+        verdict = size ~= nil and size <= PARAMETER_BUFFER - MARGIN
+        verdicts[key] = verdict
+        if not verdict then
+            Journal.note("guard", name, size
+                and string.format("%s skipped, its %d bytes of parameters do not fit UE4SS's %d byte buffer", name, size, PARAMETER_BUFFER)
+                or (name .. " skipped, its parameters could not be measured"))
+        end
+    end
+    return verdict
+end
+
+local function resolve(object, name)
+    local method = object[name]
+    if method == nil then
+        return nil
+    end
+    if type(method) == "function" or allowed(method, name) then
+        return method
+    end
+    return nil
+end
+
+-- Calls object:name(...) when the function is safe to call. Returns true and the results,
+-- or false when the call failed or was refused.
+function Unreal.try(object, name, ...)
+    if object == nil then
+        return false
+    end
+    local ok, method = pcall(resolve, object, name)
+    if not ok or method == nil then
+        return false
+    end
+    return pcall(method, object, ...)
+end
+
+-- Like Unreal.try, but returns only the first result, or nil.
+function Unreal.call(object, name, ...)
+    local ok, result = Unreal.try(object, name, ...)
+    if ok then
+        return result
+    end
+    return nil
+end
+
+Unreal.PARAMETER_BUFFER = PARAMETER_BUFFER
+Unreal.parameters_size = function(method) return extent(method, 0) end
 
 function Unreal.unwrap(value)
     if type(value) == "userdata" or type(value) == "table" then
@@ -87,7 +235,7 @@ function Unreal.pawn_of(player_controller)
 end
 
 function Unreal.mount_of(pawn)
-    local found = Unreal.attempt(function() return pawn:GetAttachParentActor() end)
+    local found = Unreal.call(pawn, "GetAttachParentActor")
     return Unreal.usable(found) and found or nil
 end
 

@@ -6,6 +6,7 @@ local Pals = require("encosted.game.pals")
 local Hunter = {}
 
 local attempt, usable, unwrap = Unreal.attempt, Unreal.usable, Unreal.unwrap
+local call, try = Unreal.call, Unreal.try
 local text, number, vector, default_object = Unreal.text, Unreal.number, Unreal.vector, Unreal.default_object
 
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
@@ -61,7 +62,7 @@ local function same(first, second)
 end
 
 local function location_of(actor)
-    return vector(attempt(function() return actor:K2_GetActorLocation() end))
+    return vector(call(actor, "K2_GetActorLocation"))
 end
 
 local function distance_between(a, b)
@@ -70,7 +71,7 @@ local function distance_between(a, b)
 end
 
 local function health_of(component)
-    local rate = component and number(attempt(function() return component:GetHPRate() end))
+    local rate = component and number(call(component, "GetHPRate"))
     if not rate then
         return nil
     end
@@ -86,7 +87,7 @@ local function can_capture(id, context)
         return known
     end
     local tool = utility()
-    local ok, result = pcall(function() return tool:GetIsCharacterCaptureable(context, FName(id)) end)
+    local ok, result = try(tool, "GetIsCharacterCaptureable", context, FName(id))
     if not ok or type(result) ~= "boolean" then
         return nil
     end
@@ -96,12 +97,12 @@ end
 
 local function read_vitals(entry, actor, component)
     local location = location_of(actor)
-    if not location or attempt(function() return component:IsDead() end) == true then
+    if not location or call(component, "IsDead") == true then
         return false
     end
     entry.x, entry.y, entry.z = location.x, location.y, location.z
     entry.hp = health_of(component)
-    entry.capturing = attempt(function() return component:GetIsCapturedProcessing() end) == true
+    entry.capturing = call(component, "GetIsCapturedProcessing") == true
     return true
 end
 
@@ -198,18 +199,18 @@ local function read_partner(controller, now)
         note("partner", "partner Pal not readable, Pal holder component not found")
         return nil
     end
-    local ok, partner = pcall(function() return holder:TryGetSpawnedOtomo() end)
+    local ok, partner = try(holder, "TryGetSpawnedOtomo")
     if not ok then
         note("partner", "partner Pal not readable")
         return nil
     end
     note("partner", "partner Pal readable")
     local component = usable(partner) and Pals.component_of(partner)
-    if not component or attempt(function() return component:IsDead() end) == true then
+    if not component or call(component, "IsDead") == true then
         return false
     end
-    local parameter = attempt(function() return component:GetIndividualParameter() end)
-    return { level = usable(parameter) and number(attempt(function() return parameter:GetLevel() end)) or nil }
+    local parameter = call(component, "GetIndividualParameter")
+    return { level = usable(parameter) and number(call(parameter, "GetLevel")) or nil }
 end
 
 local function sphere_ids(selector)
@@ -223,16 +224,13 @@ local function sphere_ids(selector)
     end
     local map = attempt(function() return selector.spawnedBallMap end)
     if map == nil then
-        map = attempt(function() return selector:GetPalSphereActorMap() end)
+        map = call(selector, "GetPalSphereActorMap")
     end
     if map ~= nil then
         attempt(function() map:ForEach(function(key) add(key) end) end)
     end
     local out = {}
-    if attempt(function()
-        selector:GetNowEquipedBallItemID(out)
-        return true
-    end) then
+    if try(selector, "GetNowEquipedBallItemID", out) then
         add(out.OutBallItemID)
     end
     add(attempt(function() return selector.NowEquipBallItemID end))
@@ -241,8 +239,8 @@ end
 
 local function count_spheres(controller)
     local tool = utility()
-    local inventory = tool and attempt(function() return tool:GetLocalInventoryData(controller) end)
-    local selector = attempt(function() return controller:GetLoadoutSelectorComponent() end)
+    local inventory = tool and call(tool, "GetLocalInventoryData", controller)
+    local selector = call(controller, "GetLoadoutSelectorComponent")
     if not (usable(inventory) and usable(selector)) then
         note("spheres", "sphere count not readable")
         return nil
@@ -254,7 +252,7 @@ local function count_spheres(controller)
     end
     local total = 0
     for _, id in ipairs(ids) do
-        local count = number(attempt(function() return inventory:CountItemNum(FName(id)) end))
+        local count = number(call(inventory, "CountItemNum", FName(id)))
         if not count then
             note("spheres", "sphere count not readable")
             return nil
@@ -351,11 +349,11 @@ local function rouse(holder)
     if stance then
         return
     end
-    local current = number(attempt(function() return holder:GetOtomoOrder() end))
+    local current = number(call(holder, "GetOtomoOrder"))
     if current == ATTACK_AGGRESSIVELY then
         return
     end
-    if pcall(function() holder:RequestSetOtomoOrder(ATTACK_AGGRESSIVELY) end) then
+    if try(holder, "RequestSetOtomoOrder", ATTACK_AGGRESSIVELY) then
         stance = { previous = current or DEFAULT_STANCE }
         note("order", "partner set to attack aggressively while hunting")
     else
@@ -370,13 +368,13 @@ local function order(controller, key, now)
         return
     end
     local function ordered()
-        return same(attempt(function() return holder:GetDirectOrderTarget() end), actor)
+        return same(call(holder, "GetDirectOrderTarget"), actor)
     end
     if direct_orders then
         if ordered() then
             return
         end
-        if not pcall(function() holder:SetDirectOrderTarget_ToServer(actor) end) then
+        if not try(holder, "SetDirectOrderTarget_ToServer", actor) then
             direct_orders = false
         elseif ordered() then
             return note("order", "partner attack order accepted")
@@ -390,13 +388,13 @@ local function stand_down(controller, now)
     stance = nil
     local holder = changed and Pals.holder(controller, now)
     if holder then
-        attempt(function() holder:RequestSetOtomoOrder(changed.previous) end)
+        call(holder, "RequestSetOtomoOrder", changed.previous)
     end
 end
 
 local function eye(controller, pawn)
     local manager = attempt(function() return controller.PlayerCameraManager end)
-    local origin = usable(manager) and vector(attempt(function() return manager:GetCameraLocation() end))
+    local origin = usable(manager) and vector(call(manager, "GetCameraLocation"))
     return origin or location_of(pawn)
 end
 
@@ -414,7 +412,7 @@ local function aim(controller, pawn, key)
     end
     local lift = math.min(LARGEST_LIFT, flat / METER * LIFT_PER_METER)
     local rotation = { Pitch = math.deg(math.atan(dz, flat)) + lift, Yaw = math.deg(math.atan(dy, dx)), Roll = 0.0 }
-    attempt(function() controller:SetControlRotation(rotation) end)
+    call(controller, "SetControlRotation", rotation)
 end
 
 local function throw(controller, phase, now)

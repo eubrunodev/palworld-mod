@@ -5,6 +5,7 @@ local Portals = {}
 Portals.__index = Portals
 
 local attempt, usable, unwrap = Unreal.attempt, Unreal.usable, Unreal.unwrap
+local call, try = Unreal.call, Unreal.try
 local text, number, vector, default_object = Unreal.text, Unreal.number, Unreal.vector, Unreal.default_object
 
 local SUBSYSTEM_CLASS = "PalDungeonWorldSubsystem"
@@ -100,11 +101,11 @@ local function remaining(model, context)
     if not tool then
         return nil
     end
-    local at = attempt(function() return model:GetDisappearTimeAt() end)
+    local at = call(model, "GetDisappearTimeAt")
     if at == nil then
         at = attempt(function() return model.DisappearTimeAt end)
     end
-    local seconds = at ~= nil and number(attempt(function() return tool:CalcDisappearRemainSeconds(context, at) end))
+    local seconds = at ~= nil and number(call(tool, "CalcDisappearRemainSeconds", context, at))
     if not seconds or seconds <= 0.0 then
         return nil
     end
@@ -119,15 +120,15 @@ local function read_model(model, key, markers, context, now)
     if not position then
         return false
     end
-    local level = number(attempt(function() return model:GetLevel() end))
+    local level = number(call(model, "GetLevel"))
     if not level then
         level = number(attempt(function() return model.Level end))
     end
-    local boss = number(attempt(function() return model:GetBossState() end))
+    local boss = number(call(model, "GetBossState"))
     if not boss then
         boss = number(attempt(function() return model.BossState end))
     end
-    local name = text(attempt(function() return model:GetDungeonNameText() end))
+    local name = text(call(model, "GetDungeonNameText"))
     local class = text(attempt(function() return model:GetFullName() end)) or ""
     local seconds = remaining(model, context)
     return {
@@ -149,10 +150,10 @@ local function player_level(controller)
     if not usable(component) then
         return nil
     end
-    local parameter = attempt(function() return component:GetIndividualParameter() end)
-    local level = usable(parameter) and number(attempt(function() return parameter:GetLevel() end)) or nil
+    local parameter = call(component, "GetIndividualParameter")
+    local level = usable(parameter) and number(call(parameter, "GetLevel")) or nil
     if not level then
-        level = number(attempt(function() return component:GetLevel() end))
+        level = number(call(component, "GetLevel"))
     end
     return level and level > 0 and level or nil
 end
@@ -292,7 +293,7 @@ end
 
 local function location_manager(controller)
     local tool = default_object(UTILITY_PATH)
-    local manager = tool and attempt(function() return tool:GetLocationManager(controller) end)
+    local manager = tool and call(tool, "GetLocationManager", controller)
     return usable(manager) and manager or nil
 end
 
@@ -308,7 +309,7 @@ local function custom_markers(manager)
     if walk(attempt(function() return manager.CustomMarkers end), keep) then
         return list
     end
-    if walk(attempt(function() return manager:GetCustomMarkers() end), keep) then
+    if walk(call(manager, "GetCustomMarkers"), keep) then
         return list
     end
     return nil
@@ -322,10 +323,7 @@ function Portals:sync(manager, wanted)
         if not near(wanted, position) then
             local index = existing and near(existing, position)
             if index then
-                local removed = attempt(function()
-                    manager:RemoveLocalCustomMarker(existing[index].key)
-                    return true
-                end)
+                local removed = try(manager, "RemoveLocalCustomMarker", existing[index].key)
                 if removed then
                     table.remove(existing, index)
                 else
@@ -343,10 +341,7 @@ function Portals:sync(manager, wanted)
         local present = existing and near(existing, position) or (not existing and near(remembered, position))
         if present then
             kept[#kept + 1] = position
-        elseif attempt(function()
-            manager:AddLocalCustomMarker({ X = position.x, Y = position.y, Z = position.z }, PIN_ICON)
-            return true
-        end) then
+        elseif try(manager, "AddLocalCustomMarker", { X = position.x, Y = position.y, Z = position.z }, PIN_ICON) then
             kept[#kept + 1] = position
             added = added + 1
         else

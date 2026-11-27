@@ -703,8 +703,19 @@ function Tests.a_world_with_fast_travel_switched_off_keeps_trips_direct()
     local world = boot_trip(trip, { fast_travel = false })
     Expect.truthy(world.shows("Heading to Duneshelter"))
     Expect.falsy(world.shows("FAST TRAVEL TO"))
+    Expect.truthy(logged(world, "world fast travel settings readable"))
     local unknown = boot_trip(trip, { world_settings = false })
     Expect.truthy(unknown.shows("Heading to the fast travel at " .. trip.entry.name))
+    Expect.truthy(logged(unknown, "world fast travel settings not readable"))
+end
+
+function Tests.the_world_settings_are_read_without_the_function_that_crashes_ue4ss()
+    local trip = far_trip()
+    local world = boot_trip(trip, { fast_travel = false })
+    for _ = 1, 600 do
+        world.frame(0.05)
+    end
+    Expect.equal(world.oversized_calls, 0)
 end
 
 function Tests.long_walks_follow_the_planned_path_around_the_sea()

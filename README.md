@@ -306,6 +306,13 @@ flowchart LR
 `domain` and `application` do not know the game exists. `ui` draws through a small canvas interface. Only
 `game` calls UE4SS and Unreal functions, so a game update should only ever touch that folder.
 
+Call game functions with `Unreal.call(object, "Name", ...)` or `Unreal.try(...)`, never `object:Name(...)`.
+UE4SS 3.0.x copies a function's parameters and return value into a fixed 512 byte buffer, and a larger
+function closes the game with no Lua error (`0xc0000409` in `UE4SS.dll`). `PalUtility:GetOptionWorldSettings`
+returns 534 bytes and did exactly that on entering a world. The guarded calls measure each function once by
+reflection and skip the ones that do not fit, with a line in `UE4SS.log`. Reading a property, even a large
+struct, does not use that buffer, so the world settings are read from `PalOptionSubsystem.OptionWorldSettings`.
+
 ```
 src/EncostedMenu/            the mod, copied as is into the game
   Scripts/main.lua

@@ -5,6 +5,7 @@ local Targeting = require("encosted.domain.targeting")
 local Pals = {}
 
 local attempt, usable = Unreal.attempt, Unreal.usable
+local call, try = Unreal.call, Unreal.try
 local text, number, items, vector, default_object = Unreal.text, Unreal.number, Unreal.items, Unreal.vector, Unreal.default_object
 
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
@@ -54,12 +55,12 @@ local function distance_between(a, b)
 end
 
 local function location_of(actor)
-    return vector(attempt(function() return actor:K2_GetActorLocation() end))
+    return vector(call(actor, "K2_GetActorLocation"))
 end
 
 local function database(context)
     local tool = utility()
-    local found = tool and attempt(function() return tool:GetDatabaseCharacterParameter(context) end)
+    local found = tool and call(tool, "GetDatabaseCharacterParameter", context)
     return usable(found) and found or nil
 end
 
@@ -96,10 +97,7 @@ local function database_elements(id, context)
         return nil
     end
     local first, second = {}, {}
-    if attempt(function()
-        source:GetElementType(FName(id), first, second)
-        return true
-    end) then
+    if try(source, "GetElementType", FName(id), first, second) then
         local list = element_list(first.Element1, second.Element2)
         if #list > 0 then
             return list
@@ -144,10 +142,7 @@ local function name_of(id, context)
     end
     local out = {}
     local found = nil
-    if attempt(function()
-        source:GetLocalizedCharacterName(FName(id), out)
-        return true
-    end) then
+    if try(source, "GetLocalizedCharacterName", FName(id), out) then
         found = text(out.OutText)
     end
     if found == "" or found == "None" then
@@ -166,7 +161,7 @@ local function skills_known(context, now)
     end
     skills_checked_at = now
     local tool = utility()
-    local source = tool and attempt(function() return tool:GetWazaDatabase(context) end)
+    local source = tool and call(tool, "GetWazaDatabase", context)
     local rows = usable(source) and attempt(function() return source.WazaDataTable end)
     local built, count = {}, 0
     if usable(rows) then
@@ -195,7 +190,7 @@ local function skills_of(parameter, save, context, now)
     if not known then
         return nil
     end
-    local equipped = attempt(function() return parameter:GetEquipWaza() end)
+    local equipped = call(parameter, "GetEquipWaza")
     if equipped == nil and save then
         equipped = attempt(function() return save.EquipWaza end)
     end
@@ -214,7 +209,7 @@ local function describe(parameter, actor, context, now)
     local id = save and text(attempt(function() return save.CharacterID end))
     if (not id or id == "" or id == "None") and actor then
         local tool = utility()
-        id = tool and text(attempt(function() return tool:GetCharacterIDFromCharacter(actor) end))
+        id = tool and text(call(tool, "GetCharacterIDFromCharacter", actor))
     end
     if not id or id == "" or id == "None" then
         return nil
@@ -223,7 +218,7 @@ local function describe(parameter, actor, context, now)
     if nickname == "" then
         nickname = nil
     end
-    local level = number(attempt(function() return parameter:GetLevel() end))
+    local level = number(call(parameter, "GetLevel"))
     if not level and save then
         level = number(attempt(function() return save.Level end))
     end
@@ -234,13 +229,13 @@ local function describe(parameter, actor, context, now)
         level = level,
         elements = elements_of(id, actor, context),
         skills = skills_of(parameter, save, context, now),
-        fainted = attempt(function() return parameter:IsDead() end) == true,
+        fainted = call(parameter, "IsDead") == true,
     }
 end
 
 local function find_holder(context, now)
     local tool = utility()
-    local found = tool and attempt(function() return tool:GetOtomoHolderComponent(context) end)
+    local found = tool and call(tool, "GetOtomoHolderComponent", context)
     if usable(found) then
         return found
     end
@@ -253,7 +248,7 @@ local function find_holder(context, now)
     end
     holder_searched_at = now
     for _, candidate in ipairs(attempt(function() return FindAllOf(HOLDER_CLASS) end) or {}) do
-        if usable(candidate) and attempt(function() return candidate:IsControlledByPlayer() end) == true then
+        if usable(candidate) and call(candidate, "IsControlledByPlayer") == true then
             fallback_holder = candidate
             return candidate
         end
@@ -267,18 +262,18 @@ local function read_party(context, now)
         note("party", "party not readable, Pal holder component not found")
         return nil
     end
-    local size = number(attempt(function() return holder:GetMaxOtomoNum() end))
+    local size = number(call(holder, "GetMaxOtomoNum"))
     if not size or size < 1 or size > LARGEST_PARTY_SIZE then
         size = DEFAULT_PARTY_SIZE
     end
-    local summoned = attempt(function() return holder:TryGetSpawnedOtomo() end)
+    local summoned = call(holder, "TryGetSpawnedOtomo")
     local party = {}
     for index = 0, size - 1 do
-        local slot = attempt(function() return holder:GetOtomoIndividualCharacterSlot(index) end)
-        local handle = usable(slot) and attempt(function() return slot:GetHandle() end)
-        local parameter = usable(handle) and attempt(function() return handle:TryGetIndividualParameter() end)
+        local slot = call(holder, "GetOtomoIndividualCharacterSlot", index)
+        local handle = usable(slot) and call(slot, "GetHandle")
+        local parameter = usable(handle) and call(handle, "TryGetIndividualParameter")
         if usable(parameter) then
-            local actor = attempt(function() return handle:TryGetIndividualActor() end)
+            local actor = call(handle, "TryGetIndividualActor")
             if not usable(actor) then
                 actor = nil
             end
@@ -302,17 +297,17 @@ local function describe_target(actor, pawn, context, now)
     if not component then
         return nil
     end
-    if attempt(function() return component:IsPlayersOtomo() end) == true then
+    if call(component, "IsPlayersOtomo") == true then
         return nil
     end
     local tool = utility()
-    if tool and attempt(function() return tool:IsBaseCampPal(actor) end) == true then
+    if tool and call(tool, "IsBaseCampPal", actor) == true then
         return nil
     end
-    if attempt(function() return component:IsDead() end) == true then
+    if call(component, "IsDead") == true then
         return nil
     end
-    local parameter = attempt(function() return component:GetIndividualParameter() end)
+    local parameter = call(component, "GetIndividualParameter")
     if not usable(parameter) then
         parameter = attempt(function() return component.IndividualParameter end)
     end
@@ -328,7 +323,7 @@ local function aimed(pawn)
         note("aim", "aim target not readable, player parameter component not found")
         return nil, false
     end
-    local ok, actor = pcall(function() return component:GetReticleTargetActor() end)
+    local ok, actor = try(component, "GetReticleTargetActor")
     if not ok then
         ok, actor = pcall(function() return component.ReticleTargetActor:get() end)
     end
@@ -342,12 +337,9 @@ end
 
 local function fighting(pawn, context, now)
     local tool = utility()
-    local manager = tool and attempt(function() return tool:GetBattleManager(context) end)
+    local manager = tool and call(tool, "GetBattleManager", context)
     local enemies = {}
-    if not (usable(manager) and attempt(function()
-        manager:GetConflictEnemies(pawn, enemies, false)
-        return true
-    end)) then
+    if not (usable(manager) and try(manager, "GetConflictEnemies", pawn, enemies, false)) then
         note("fight", "enemies in battle not readable")
         return nil, false
     end
@@ -373,10 +365,7 @@ end
 local function listed_monsters(context)
     local tool = utility()
     local listed = {}
-    if tool and attempt(function()
-        tool:GetPalCharacters(context, listed)
-        return true
-    end) then
+    if tool and try(tool, "GetPalCharacters", context, listed) then
         listed = items(listed)
         if #listed > 0 then
             return listed
@@ -384,10 +373,7 @@ local function listed_monsters(context)
     end
     local statics, class = default_object(STATICS_PATH), default_object(MONSTER_CLASS_PATH)
     listed = {}
-    if statics and class and attempt(function()
-        statics:GetAllActorsOfClass(context, class, listed)
-        return true
-    end) then
+    if statics and class and try(statics, "GetAllActorsOfClass", context, class, listed) then
         listed = items(listed)
         if #listed > 0 then
             return listed
@@ -420,7 +406,7 @@ local function is_monster(actor)
     if not tool then
         return true
     end
-    local ok, result = pcall(function() return tool:IsPalMonster(actor) end)
+    local ok, result = try(tool, "IsPalMonster", actor)
     return not ok or result ~= false
 end
 
@@ -428,13 +414,13 @@ local function camera(controller, pawn)
     local origin, rotation
     local manager = attempt(function() return controller.PlayerCameraManager end)
     if usable(manager) then
-        origin = vector(attempt(function() return manager:GetCameraLocation() end))
-        rotation = attempt(function() return manager:GetCameraRotation() end)
+        origin = vector(call(manager, "GetCameraLocation"))
+        rotation = call(manager, "GetCameraRotation")
     end
     local yaw = rotation and attempt(function() return rotation.Yaw end)
     if not (origin and type(yaw) == "number") then
-        origin = vector(attempt(function() return pawn:K2_GetActorLocation() end))
-        rotation = attempt(function() return controller:GetControlRotation() end)
+        origin = vector(call(pawn, "K2_GetActorLocation"))
+        rotation = call(controller, "GetControlRotation")
         yaw = rotation and attempt(function() return rotation.Yaw end)
     end
     if not (origin and type(yaw) == "number") then
@@ -540,9 +526,7 @@ function Pals.sample(now, source)
 end
 
 local function game_multiplier(tool, context, attack, first, second)
-    local ok, value = pcall(function()
-        return tool:GetElementMultiplay(context, ELEMENT_NUMBERS[attack], ELEMENT_NUMBERS[first], ELEMENT_NUMBERS[second] or 0)
-    end)
+    local ok, value = try(tool, "GetElementMultiplay", context, ELEMENT_NUMBERS[attack], ELEMENT_NUMBERS[first], ELEMENT_NUMBERS[second] or 0)
     value = ok and tonumber(value) or nil
     if value and value > 0.0 then
         return value

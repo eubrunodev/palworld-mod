@@ -86,9 +86,10 @@ function FakeDungeons.install(world, options)
         end),
         MarkerPointDataMap = map_of(function() return markers end),
     }
+    local find_first = FindFirstOf
     FindFirstOf = function(class)
         if class ~= SUBSYSTEM_CLASS then
-            return nil
+            return find_first(class)
         end
         world.subsystem_searches = world.subsystem_searches + 1
         if options.dungeons == false then

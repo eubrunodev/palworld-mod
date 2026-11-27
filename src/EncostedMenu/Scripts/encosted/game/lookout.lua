@@ -6,6 +6,7 @@ local Rarity = require("encosted.domain.rarity")
 local Lookout = {}
 
 local attempt, usable, unwrap = Unreal.attempt, Unreal.usable, Unreal.unwrap
+local call, try = Unreal.call, Unreal.try
 local text, number, items, vector, default_object = Unreal.text, Unreal.number, Unreal.items, Unreal.vector, Unreal.default_object
 
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
@@ -63,11 +64,11 @@ local function count(array)
 end
 
 local function location_of(actor)
-    return vector(attempt(function() return actor:K2_GetActorLocation() end))
+    return vector(call(actor, "K2_GetActorLocation"))
 end
 
 local function position_of(model)
-    local transform = attempt(function() return model:GetTransform() end)
+    local transform = call(model, "GetTransform")
     return transform and vector(attempt(function() return transform.Translation end)) or nil
 end
 
@@ -84,16 +85,16 @@ local function wild_parameter(actor, tool)
     if not component then
         return nil
     end
-    if attempt(function() return component:IsPlayersOtomo() end) == true then
+    if call(component, "IsPlayersOtomo") == true then
         return false
     end
-    if tool and attempt(function() return tool:IsBaseCampPal(actor) end) == true then
+    if tool and call(tool, "IsBaseCampPal", actor) == true then
         return false
     end
-    if attempt(function() return component:IsDead() end) == true then
+    if call(component, "IsDead") == true then
         return false
     end
-    local parameter = attempt(function() return component:GetIndividualParameter() end)
+    local parameter = call(component, "GetIndividualParameter")
     if not usable(parameter) then
         parameter = attempt(function() return component.IndividualParameter end)
     end
@@ -110,32 +111,26 @@ local function judge(actor, tool)
     if not id then
         return nil
     end
-    local lucky = attempt(function() return parameter:IsRarePal() end) == true
+    local lucky = call(parameter, "IsRarePal") == true
         or attempt(function() return save.IsRarePal end) == true
     if not Rarity.of(id, lucky) then
         return false
     end
-    local level = number(attempt(function() return parameter:GetLevel() end))
+    local level = number(call(parameter, "GetLevel"))
         or number(attempt(function() return save.Level end))
     return { id = id, lucky = lucky, level = level }
 end
 
 local function wild_actors(controller, tool, now)
     local listed = {}
-    local listing = tool and attempt(function()
-        tool:GetPalCharacters(controller, listed)
-        return true
-    end)
+    local listing = tool and try(tool, "GetPalCharacters", controller, listed)
     listed = items(listed)
     if #listed > 0 then
         return listed
     end
     local statics, class = default_object(STATICS_PATH), default_object(MONSTER_CLASS_PATH)
     local found = {}
-    if statics and class and attempt(function()
-        statics:GetAllActorsOfClass(controller, class, found)
-        return true
-    end) then
+    if statics and class and try(statics, "GetAllActorsOfClass", controller, class, found) then
         return items(found)
     end
     if listing then
@@ -193,21 +188,18 @@ local function scan_rare(controller, pawn, tool, reach, now)
 end
 
 local function camp_models(tool, controller)
-    local manager = tool and attempt(function() return tool:GetBaseCampManager(controller) end)
+    local manager = tool and call(tool, "GetBaseCampManager", controller)
     if not usable(manager) then
         return nil
     end
     local ids = {}
-    if not attempt(function()
-        manager:GetBaseCampIds(ids)
-        return true
-    end) then
+    if not try(manager, "GetBaseCampIds", ids) then
         return nil
     end
     local models = {}
     for _, id in ipairs(items(ids)) do
         local out = {}
-        attempt(function() manager:TryGetModel(id, out) end)
+        call(manager, "TryGetModel", id, out)
         local model = unwrap(out.OutModel)
         if usable(model) then
             models[#models + 1] = model
@@ -217,7 +209,7 @@ local function camp_models(tool, controller)
 end
 
 local function raids(tool, controller)
-    local manager = tool and attempt(function() return tool:GetInvaderManager(controller) end)
+    local manager = tool and call(tool, "GetInvaderManager", controller)
     if not usable(manager) then
         note("raids", "raids not readable, only enemies inside the base are seen")
         return {}
@@ -231,7 +223,7 @@ local function raids(tool, controller)
         if number(attempt(function() return incident.InvaderType end)) ~= INVADER_ENEMY then
             return
         end
-        local camp = attempt(function() return incident:GetTargetCampModel() end)
+        local camp = call(incident, "GetTargetCampModel")
         local key = usable(camp) and address(camp)
         if key then
             found[key] = attempt(function() return incident.bIsArrived end) == true and "arrived" or "coming"
@@ -250,14 +242,14 @@ local function raids(tool, controller)
 end
 
 local function enemies_at(model)
-    local observer = attempt(function() return model:GetEnemyObserver() end)
+    local observer = call(model, "GetEnemyObserver")
     if not usable(observer) then
         observer = attempt(function() return model.EnemyObserver end)
     end
     if not usable(observer) then
         return nil, nil
     end
-    local battle = attempt(function() return observer:IsBattleMode() end) == true
+    local battle = call(observer, "IsBattleMode") == true
     return count(attempt(function() return observer.EnemyList end)), battle
 end
 
@@ -268,12 +260,12 @@ local function read_worker(parameter)
         return nil
     end
     local sanity
-    local value = number(attempt(function() return parameter:GetSanityValue() end))
-    local most = number(attempt(function() return parameter:GetMaxSanityValue() end))
+    local value = number(call(parameter, "GetSanityValue"))
+    local most = number(call(parameter, "GetMaxSanityValue"))
     if value and most and most > 0 then
         sanity = value / most
     else
-        sanity = number(attempt(function() return parameter:GetSanityRate() end))
+        sanity = number(call(parameter, "GetSanityRate"))
         if sanity and sanity > 1.5 then
             sanity = sanity / 100.0
         end
@@ -282,24 +274,21 @@ local function read_worker(parameter)
         key = address(parameter),
         id = id,
         nickname = named(attempt(function() return save.NickName end)),
-        sick = number(attempt(function() return parameter:GetWorkerSick() end)) or 0,
-        hunger = number(attempt(function() return parameter:GetHungerType() end)) or 0,
-        health = number(attempt(function() return parameter:GetPhysicalHealth() end)) or 0,
+        sick = number(call(parameter, "GetWorkerSick")) or 0,
+        hunger = number(call(parameter, "GetHungerType")) or 0,
+        health = number(call(parameter, "GetPhysicalHealth")) or 0,
         sanity = sanity,
-        fainted = attempt(function() return parameter:IsDead() end) == true,
+        fainted = call(parameter, "IsDead") == true,
     }
 end
 
 local function worker_slots(director)
     local slots = {}
-    if attempt(function()
-        director:GetCharacterHandleSlots(slots)
-        return true
-    end) then
+    if try(director, "GetCharacterHandleSlots", slots) then
         return slots
     end
     local container = attempt(function() return director.CharacterContainer end)
-    return usable(container) and attempt(function() return container:GetSlots() end) or nil
+    return usable(container) and call(container, "GetSlots") or nil
 end
 
 local function workers_of(model)
@@ -310,8 +299,8 @@ local function workers_of(model)
     end
     local list = {}
     for _, slot in ipairs(items(slots)) do
-        local handle = usable(slot) and attempt(function() return slot:GetHandle() end)
-        local parameter = usable(handle) and attempt(function() return handle:TryGetIndividualParameter() end)
+        local handle = usable(slot) and call(slot, "GetHandle")
+        local parameter = usable(handle) and call(handle, "TryGetIndividualParameter")
         local worker = usable(parameter) and read_worker(parameter)
         if worker then
             list[#list + 1] = worker
@@ -338,7 +327,7 @@ local function survey_camps(tool, controller)
             camps[#camps + 1] = {
                 key = key,
                 model = model,
-                name = named(attempt(function() return model:GetBaseCampName() end)),
+                name = named(call(model, "GetBaseCampName")),
                 x = position.x,
                 y = position.y,
                 z = position.z,
@@ -412,7 +401,7 @@ local function ready_slots(model)
         local progress = attempt(function() return slot.WorkProgress end)
         local done = id ~= nil
         if usable(progress) then
-            local completed = attempt(function() return progress:IsCompleted() end)
+            local completed = call(progress, "IsCompleted")
             if completed ~= nil then
                 done = completed == true and (id ~= nil or usable(attempt(function() return slot.PalEggData end)))
             end
@@ -425,11 +414,11 @@ local function ready_slots(model)
 end
 
 local function read_incubator(model, key)
-    local camp = attempt(function() return model:GetBaseCampModelBelongTo() end)
+    local camp = call(model, "GetBaseCampModelBelongTo")
     local position = position_of(model)
     return {
         key = key,
-        camp = usable(camp) and named(attempt(function() return camp:GetBaseCampName() end)) or nil,
+        camp = usable(camp) and named(call(camp, "GetBaseCampName")) or nil,
         camp_key = usable(camp) and address(camp) or nil,
         x = position and position.x or nil,
         y = position and position.y or nil,

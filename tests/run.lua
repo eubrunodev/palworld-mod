@@ -7,7 +7,7 @@ local SUITES = {
     "test_paldex", "test_advice", "test_teleports", "test_route", "test_trip_view", "test_terrain", "test_spawns",
     "test_minimap", "test_session", "test_views", "test_mod", "test_stride",
     "test_navigator", "test_hunt", "test_capture", "test_hunting", "test_hunt_ground",
-    "test_dungeons", "test_alerts",
+    "test_dungeons", "test_alerts", "test_unreal",
 }
 
 local passed, failed = 0, 0

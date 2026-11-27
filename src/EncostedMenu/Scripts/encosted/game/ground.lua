@@ -3,9 +3,10 @@ local Journal = require("encosted.game.journal")
 
 local Ground = {}
 
-local attempt, usable = Unreal.attempt, Unreal.usable
+local attempt, usable, call = Unreal.attempt, Unreal.usable, Unreal.call
 local number, items, vector, default_object = Unreal.number, Unreal.items, Unreal.vector, Unreal.default_object
 
+local FIND_PATH = "FindPathToLocationSynchronously"
 local NAVIGATION_PATH = "/Script/NavigationSystem.Default__NavigationSystemV1"
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
 local RETRY_INTERVAL = 30.0
@@ -20,13 +21,13 @@ local LARGEST_WATER_RATE = 1.0
 
 local PATH_CALLS = {
     function(navigation, context, from, to, pawn)
-        return navigation:FindPathToLocationSynchronously(context, from, to, pawn, nil)
+        return call(navigation, FIND_PATH, context, from, to, pawn, nil)
     end,
     function(navigation, context, from, to, pawn)
-        return navigation:FindPathToLocationSynchronously(context, from, to, pawn)
+        return call(navigation, FIND_PATH, context, from, to, pawn)
     end,
     function(navigation, context, from, to)
-        return navigation:FindPathToLocationSynchronously(context, from, to)
+        return call(navigation, FIND_PATH, context, from, to)
     end,
 }
 
@@ -102,7 +103,7 @@ function Ground.route(context, pawn, from, to, now)
         points = points,
         length = length,
         gap = flat(points[#points], to),
-        partial = attempt(function() return path:IsPartial() end) == true,
+        partial = call(path, "IsPartial") == true,
         from = { x = from.x, y = from.y },
         to = { x = to.x, y = to.y },
     }
@@ -114,26 +115,24 @@ function Ground.body(controller, pawn)
         note("body", "water state not readable, movement component not found")
         return nil, nil, nil
     end
-    local wet = number(attempt(function() return movement:GetInWaterRate() end))
+    local wet = number(call(movement, "GetInWaterRate"))
     if wet and (wet < 0.0 or wet > LARGEST_WATER_RATE) then
         wet = nil
     end
-    local swimming = attempt(function() return movement:IsSwimming() end)
+    local swimming = call(movement, "IsSwimming")
     if type(swimming) ~= "boolean" then
-        swimming = attempt(function() return controller:IsSwimming() end)
+        swimming = call(controller, "IsSwimming")
     end
     if type(swimming) ~= "boolean" then
         swimming = nil
     end
-    local falling = attempt(function() return movement:IsFalling() end)
+    local falling = call(movement, "IsFalling")
     note("body", (wet ~= nil or swimming ~= nil) and "water state readable" or "water state not readable")
     return wet, swimming, falling == true
 end
 
 local function floor_height(tool, pawn, x, y, z)
-    local found = vector(attempt(function()
-        return tool:GetFloorHitLocationByLocation(pawn, { X = x, Y = y, Z = z })
-    end))
+    local found = vector(call(tool, "GetFloorHitLocationByLocation", pawn, { X = x, Y = y, Z = z }))
     return found and found.z or nil
 end
 

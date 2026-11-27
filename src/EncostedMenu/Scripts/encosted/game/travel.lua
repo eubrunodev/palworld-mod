@@ -4,13 +4,20 @@ local Journal = require("encosted.game.journal")
 local Travel = {}
 
 local attempt, usable, unwrap = Unreal.attempt, Unreal.usable, Unreal.unwrap
+local call, try = Unreal.call, Unreal.try
 local text, number, items, vector = Unreal.text, Unreal.number, Unreal.items, Unreal.vector
 
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
 local FAST_TRAVEL_LOCATION, BASE_CAMP_LOCATION = 3, 4
 local INTERVAL = 3.0
+-- The world settings are read from the objects that hold them. PalUtility:GetOptionWorldSettings
+-- returns the whole 534 byte struct by value, which crashes UE4SS (see unreal.lua).
+local SETTINGS_HOLDERS = { "PalOptionSubsystem", "PalOptionReplicator" }
+local SETTINGS_PROPERTY = "OptionWorldSettings"
+local SETTINGS_SEARCH_INTERVAL = 10.0
 
 local state = {}
+local holders, holders_searched_at = {}, nil
 
 local function note(key, message)
     Journal.note("travel", key, message)
@@ -25,7 +32,7 @@ local function named(value)
 end
 
 local function from_record(tool, context)
-    local record = attempt(function() return tool:GetLocalRecordData(context) end)
+    local record = call(tool, "GetLocalRecordData", context)
     if not usable(record) then
         return nil
     end
@@ -46,13 +53,13 @@ local function from_record(tool, context)
 end
 
 local function map_locations(tool, context)
-    local manager = attempt(function() return tool:GetLocationManager(context) end)
+    local manager = call(tool, "GetLocationManager", context)
     if not usable(manager) then
         return nil
     end
     local locations = attempt(function() return manager.LocationMapCombined end)
     if locations == nil then
-        locations = attempt(function() return manager:GetLocationMap() end)
+        locations = call(manager, "GetLocationMap")
     end
     if locations == nil then
         return nil
@@ -61,7 +68,7 @@ local function map_locations(tool, context)
     local function keep(value)
         local location = unwrap(value)
         if usable(location) then
-            list[#list + 1] = { object = location, kind = number(attempt(function() return location:GetType() end)) }
+            list[#list + 1] = { object = location, kind = number(call(location, "GetType")) }
         end
     end
     local walked = attempt(function()
@@ -82,7 +89,7 @@ local function statues_shown(locations)
         if location.kind == FAST_TRAVEL_LOCATION then
             local id = named(attempt(function() return location.object.FastTravelPointID end))
             if id then
-                states[id] = attempt(function() return location.object:ShouldDisplay() end) == true
+                states[id] = call(location.object, "ShouldDisplay") == true
                 count = count + 1
             end
         end
@@ -94,21 +101,19 @@ local function base_name(manager, position)
     if not manager then
         return nil
     end
-    local model = attempt(function()
-        return manager:GetNearestBaseCamp({ X = position.x, Y = position.y, Z = position.z })
-    end)
-    return usable(model) and named(attempt(function() return model:GetBaseCampName() end)) or nil
+    local model = call(manager, "GetNearestBaseCamp", { X = position.x, Y = position.y, Z = position.z })
+    return usable(model) and named(call(model, "GetBaseCampName")) or nil
 end
 
 local function bases_on_map(locations, tool, context, manager)
-    local player = attempt(function() return tool:GetLocalPlayerUID(context) end)
+    local player = call(tool, "GetLocalPlayerUID", context)
     local bases = {}
     for _, location in ipairs(locations) do
         if location.kind == BASE_CAMP_LOCATION then
             local object = location.object
-            local foreign = player ~= nil and attempt(function() return object:IsSameGuildWithPlayer(player) end) == false
-            local closed = attempt(function() return object:IsEnableFastTravel() end) == false
-            local position = vector(attempt(function() return object:GetLocation() end))
+            local foreign = player ~= nil and call(object, "IsSameGuildWithPlayer", player) == false
+            local closed = call(object, "IsEnableFastTravel") == false
+            local position = vector(call(object, "GetLocation"))
             if position and not foreign and not closed then
                 position.name = base_name(manager, position)
                 bases[#bases + 1] = position
@@ -120,22 +125,19 @@ end
 
 local function bases_from_models(manager)
     local ids = {}
-    if not attempt(function()
-        manager:GetBaseCampIds(ids)
-        return true
-    end) then
+    if not try(manager, "GetBaseCampIds", ids) then
         return nil
     end
     local bases = {}
     for _, id in ipairs(items(ids)) do
         local out = {}
-        attempt(function() manager:TryGetModel(id, out) end)
+        call(manager, "TryGetModel", id, out)
         local model = unwrap(out.OutModel)
         if usable(model) then
-            local transform = attempt(function() return model:GetTransform() end)
+            local transform = call(model, "GetTransform")
             local position = transform and vector(attempt(function() return transform.Translation end))
             if position then
-                position.name = named(attempt(function() return model:GetBaseCampName() end))
+                position.name = named(call(model, "GetBaseCampName"))
                 bases[#bases + 1] = position
             end
         end
@@ -144,7 +146,7 @@ local function bases_from_models(manager)
 end
 
 local function read_bases(locations, tool, context)
-    local manager = attempt(function() return tool:GetBaseCampManager(context) end)
+    local manager = call(tool, "GetBaseCampManager", context)
     manager = usable(manager) and manager or nil
     local bases = locations and bases_on_map(locations, tool, context, manager) or nil
     if (not bases or #bases == 0) and manager then
@@ -164,16 +166,38 @@ local function read_bases(locations, tool, context)
     return bases
 end
 
-local function read_rules(tool, context)
-    local settings = attempt(function() return tool:GetOptionWorldSettings(context) end)
-    local enabled = settings and attempt(function() return settings.bEnableFastTravel end)
-    if type(enabled) ~= "boolean" then
-        return nil
+local function find_holders(now)
+    local due = holders_searched_at == nil or now < holders_searched_at or now - holders_searched_at >= SETTINGS_SEARCH_INTERVAL
+    for _, class in ipairs(SETTINGS_HOLDERS) do
+        if not usable(holders[class]) then
+            holders[class] = nil
+            if due then
+                local found = attempt(function() return FindFirstOf(class) end)
+                holders[class] = usable(found) and found or nil
+            end
+        end
     end
-    return {
-        enabled = enabled,
-        only_bases = attempt(function() return settings.bEnableFastTravelOnlyBaseCamp end) == true,
-    }
+    if due then
+        holders_searched_at = now
+    end
+end
+
+local function read_rules(now)
+    find_holders(now)
+    for _, class in ipairs(SETTINGS_HOLDERS) do
+        local holder = holders[class]
+        local settings = holder and attempt(function() return holder[SETTINGS_PROPERTY] end)
+        local enabled = settings and attempt(function() return settings.bEnableFastTravel end)
+        if type(enabled) == "boolean" then
+            note("rules", "world fast travel settings readable")
+            return {
+                enabled = enabled,
+                only_bases = attempt(function() return settings.bEnableFastTravelOnlyBaseCamp end) == true,
+            }
+        end
+    end
+    note("rules", "world fast travel settings not readable, assuming fast travel is on")
+    return nil
 end
 
 local function read_states(locations, tool, context)
@@ -198,7 +222,7 @@ local function read_states(locations, tool, context)
     return nil
 end
 
-local function read(context)
+local function read(context, now)
     local tool = Unreal.default_object(UTILITY_PATH)
     if not tool then
         note("list", "fast travel list not readable, game utility not found")
@@ -208,7 +232,7 @@ local function read(context)
     return {
         states = read_states(locations, tool, context),
         bases = read_bases(locations, tool, context),
-        rules = read_rules(tool, context),
+        rules = read_rules(now),
     }
 end
 
@@ -238,7 +262,7 @@ function Travel.sample(now, wanted)
         return state.info
     end
     state.at = now
-    local ok, info = pcall(read, controller)
+    local ok, info = pcall(read, controller, now)
     if not ok then
         note("error", "fast travel read failed: " .. tostring(info))
         info = {}

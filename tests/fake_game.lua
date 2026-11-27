@@ -221,13 +221,8 @@ local function install_pals(world, options, pawn, controller)
         end,
         GetLocalPlayerUID = function() return { A = 1, B = 2, C = 3, D = 4 } end,
         GetOptionWorldSettings = function()
-            if options.world_settings == false then
-                return nil
-            end
-            return {
-                bEnableFastTravel = options.fast_travel ~= false,
-                bEnableFastTravelOnlyBaseCamp = options.only_bases == true,
-            }
+            world.oversized_calls = world.oversized_calls + 1
+            error("GetOptionWorldSettings needs 534 bytes of parameters and closes the game under UE4SS")
         end,
         GetBaseCampManager = function()
             if options.base_manager == false then
@@ -365,6 +360,7 @@ function FakeGame.install(options)
         blocked = options.blocked == true,
         mounted = options.mounted == true,
         jumps = 0,
+        oversized_calls = 0,
         texts = {},
         rects = 0,
         lines = 0,
@@ -427,7 +423,18 @@ function FakeGame.install(options)
         return 1, 2
     end
     NotifyOnNewObject = function() end
-    FindFirstOf = function() return nil end
+    local option_subsystem = object({
+        OptionWorldSettings = {
+            bEnableFastTravel = options.fast_travel ~= false,
+            bEnableFastTravelOnlyBaseCamp = options.only_bases == true,
+        },
+    })
+    FindFirstOf = function(class)
+        if class == "PalOptionSubsystem" and options.world_settings ~= false then
+            return option_subsystem
+        end
+        return nil
+    end
     ExecuteWithDelay = function() end
     FindAllOf = function(class)
         if class == "Font" then
