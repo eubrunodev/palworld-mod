@@ -33,6 +33,7 @@ local Hunter = require("encosted.game.hunter")
 local Journal = require("encosted.game.journal")
 local Keys = require("encosted.game.keys")
 local Lookout = require("encosted.game.lookout")
+local Pad = require("encosted.game.pad")
 local Pals = require("encosted.game.pals")
 local Player = require("encosted.game.player")
 local Portals = require("encosted.game.portals")
@@ -41,6 +42,7 @@ local Stride = require("encosted.game.stride")
 local Travel = require("encosted.game.travel")
 local AlertView = require("encosted.ui.alert_view")
 local HuntView = require("encosted.ui.hunt_view")
+local LauncherView = require("encosted.ui.launcher_view")
 local MatchupView = require("encosted.ui.matchup_view")
 local MenuView = require("encosted.ui.menu_view")
 local MinimapView = require("encosted.ui.minimap_view")
@@ -92,22 +94,81 @@ end
 local last_error = nil
 local first_frame = true
 
+-- How long the mod takes each frame, written to UE4SS.log every PERF_WINDOW seconds so a
+-- slow part shows up in the log instead of only as lag in the game.
+local PERF_WINDOW = 30.0
+local perf = { parts = {}, frames = 0, total = 0.0, worst = 0.0 }
+
+local function lap(name, started)
+    local now = os.clock()
+    local part = perf.parts[name]
+    if not part then
+        part = { total = 0.0, worst = 0.0 }
+        perf.parts[name] = part
+    end
+    local spent = now - started
+    part.total = part.total + spent
+    if spent > part.worst then
+        part.worst = spent
+    end
+    return now
+end
+
+local function perf_frame(started, finished)
+    local spent = finished - started
+    perf.frames = perf.frames + 1
+    perf.total = perf.total + spent
+    perf.worst = math.max(perf.worst, spent)
+    perf.since = perf.since or started
+    if finished - perf.since < PERF_WINDOW then
+        return
+    end
+    local names = {}
+    for name in pairs(perf.parts) do
+        names[#names + 1] = name
+    end
+    table.sort(names, function(a, b) return perf.parts[a].total > perf.parts[b].total end)
+    local parts = {}
+    for index = 1, math.min(5, #names) do
+        local part = perf.parts[names[index]]
+        parts[#parts + 1] = string.format("%s %.2f (worst %.0f)", names[index], part.total * 1000.0 / perf.frames, part.worst * 1000.0)
+    end
+    log(string.format("perf: %d frames in %.0f s, mod %.2f ms a frame, worst frame %.0f ms; ms a frame by part: %s",
+        perf.frames, finished - perf.since, perf.total * 1000.0 / perf.frames, perf.worst * 1000.0, table.concat(parts, ", ")))
+    perf = { parts = {}, frames = 0, total = 0.0, worst = 0.0, since = finished }
+end
+
 local function frame(hud, size_x, size_y)
     local now = os.clock()
+    local started = now
     local actions = pending
     pending = {}
+    local pressed, device = Pad.sample(now, session:menu_open())
+    for _, action in ipairs(pressed) do
+        actions[#actions + 1] = action
+    end
+    session:use_device(device)
     for _, action in ipairs(actions) do
         session:handle(action)
     end
+    Pad.hold(session:menu_open())
+    local t = lap("keys", started)
     session:observe_dungeons(portals:sample(now, session:wants_dungeons()))
-    local state = session:frame(
-        Player.sample(now), now,
-        Pals.sample(now, session:scout_source()),
-        Travel.sample(now, session:wants_teleports()),
-        Hunter.sample(now, session:hunt_request()),
-        Stride.apply(now, session:step_height()),
-        Lookout.sample(now, session:lookout_request())
-    )
+    t = lap("dungeons", t)
+    local sample = Player.sample(now)
+    t = lap("player", t)
+    local scout = Pals.sample(now, session:scout_source())
+    t = lap("battle", t)
+    local network = Travel.sample(now, session:wants_teleports())
+    t = lap("travel", t)
+    local field = Hunter.sample(now, session:hunt_request())
+    t = lap("hunt", t)
+    local stride = Stride.apply(now, session:step_height())
+    t = lap("steps", t)
+    local report = Lookout.sample(now, session:lookout_request())
+    t = lap("alerts", t)
+    local state = session:frame(sample, now, scout, network, field, stride, report)
+    t = lap("session", t)
     local notes = Journal.drain()
     if notes then
         for _, message in ipairs(notes) do
@@ -121,6 +182,7 @@ local function frame(hud, size_x, size_y)
     if state.actions then
         Hunter.apply(state.actions, now)
     end
+    t = lap("actions", t)
     local canvas = Canvas.begin(hud, size_x, size_y)
     TravelView.draw(canvas, state)
     HuntView.draw(canvas, state.hunt)
@@ -134,6 +196,7 @@ local function frame(hud, size_x, size_y)
     end
     if not state.menu then
         AlertView.draw(canvas, state.alerts, state.minimap)
+        LauncherView.draw(canvas, state.launcher)
     end
     if state.menu then
         MenuView.draw(canvas, state.menu)
@@ -142,6 +205,7 @@ local function frame(hud, size_x, size_y)
         first_frame = false
         log(string.format("drawing at %dx%d", canvas.width, canvas.height))
     end
+    perf_frame(started, lap("draw", t))
 end
 
 local hooked = false
@@ -154,7 +218,9 @@ local function hook()
         if not hud or not hud:IsValid() then
             return
         end
+        Canvas.drawing_started()
         local ok, problem = pcall(frame, hud, size_x, size_y)
+        Canvas.drawing_finished()
         if not ok and problem ~= last_error then
             last_error = problem
             log("frame error: " .. tostring(problem))

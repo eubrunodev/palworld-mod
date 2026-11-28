@@ -414,6 +414,23 @@ function Tests.in_game_raids_workers_and_eggs_reach_the_screen_and_the_menu()
     Expect.falsy(logged(world, "frame error"))
 end
 
+function Tests.in_game_incubators_are_not_searched_for_on_every_scan()
+    local incubator = { camp = 1, multi = true, ready = {}, waiting = 1 }
+    local world = boot({ camps = { { name = "Farm", ahead = 300.0 } }, incubators = { incubator } })
+    world.run(2)
+    Expect.falsy(world.shows("EGG READY"))
+    incubator.ready = { "Kitsunebi" }
+    local hatched = world.run(12, function() return world.shows("EGG READY") end)
+    Expect.truthy(hatched, "an egg that hatched in a known incubator was not announced")
+    world.run(50)
+    local searches = 0
+    for _, class in ipairs({ "PalMapObjectHatchingEggModel", "PalMapObjectMultiHatchingEggModel", "PalMapObjectMultiHatchingEggWithBreedModel" }) do
+        searches = searches + (world.searches[class] or 0)
+    end
+    Expect.truthy(searches <= 7, "searched the whole game for incubators " .. searches .. " times in about a minute")
+    Expect.falsy(logged(world, "frame error"))
+end
+
 function Tests.in_game_visitors_are_not_raids()
     local world = boot({ camps = { { name = "Farm", visitor = true } } })
     world.run(3)

@@ -35,7 +35,7 @@ function FakeDungeons.install(world, options)
         return { A = serial, B = -1, C = 0, D = 7 }
     end
     local markers = {}
-    world.dungeons, world.pins, world.subsystem_searches = {}, {}, 0
+    world.dungeons, world.pins, world.subsystem_searches, world.dungeon_name_reads = {}, {}, 0, 0
     world.player_level = options.player_level or 30
 
     function world.open_dungeon(spec)
@@ -43,11 +43,15 @@ function FakeDungeons.install(world, options)
         local spot = { X = world.x + (spec.north or 0.0) * METER, Y = world.y + (spec.east or 0.0) * METER, Z = 0.0 }
         local model = {
             IsValid = valid,
+            GetAddress = function() return 0x5000 + id.A end,
             Level = spec.level,
             DungeonInstanceId = id,
             MarkerPointId = marker,
             GetLevel = function() return spec.level end,
-            GetDungeonNameText = function() return name(spec.name or "") end,
+            GetDungeonNameText = function()
+                world.dungeon_name_reads = world.dungeon_name_reads + 1
+                return name(spec.name or "")
+            end,
             GetBossState = function() return spec.defeated and 1 or 0 end,
             GetDisappearTimeAt = function() return { Seconds = spec.seconds } end,
             GetFullName = function()

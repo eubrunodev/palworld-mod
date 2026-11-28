@@ -620,7 +620,18 @@ function Session:frame(sample, now, scout, network, field, stride, report)
         minimap = self.map_panel:view(sample, self:map_entries(), self:map_target()),
         hint = not menu_open and self.settings:get("hud.hint") and self.first_seen ~= nil
             and now - self.first_seen < HINT_SECONDS,
+        launcher = not menu_open and self.settings:get("hud.menu_button") and { device = self.device } or nil,
     }
+end
+
+function Session:menu_open()
+    return self.menu:is_open()
+end
+
+-- "pad" or "keys": which buttons the menu and the on-screen button show.
+function Session:use_device(device)
+    self.device = device
+    self.menu.device = device
 end
 
 return Session

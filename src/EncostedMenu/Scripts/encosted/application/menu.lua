@@ -544,11 +544,12 @@ local PAGES = {
         subtitle = "Hotkeys and hints.",
         about = "Hotkeys only work while the game is focused.",
         build = function(menu)
-            local hint = toggle(menu, "hud.hint", "Show hint on world load", "Reminds you which key opens the menu")
+            local button = toggle(menu, "hud.menu_button", "Menu button on screen", "Shows in the top left corner which button opens this menu")
             local keys = info("Open and close the menu", "Insert")
-            hint.section, keys.section = "Menu", "Keys"
+            button.section, keys.section = "Menu", "Keys"
             return {
-                hint,
+                button,
+                toggle(menu, "hud.hint", "Show hint on world load", "Reminds you which key opens the menu"),
                 {
                     kind = "action",
                     label = "Restore defaults",
@@ -559,6 +560,8 @@ local PAGES = {
                     end,
                 },
                 keys,
+                info("Open and close with a controller", "Hold D-pad up"),
+                info("Move in the menu with a controller", "D-pad, A, B, LB, RB"),
                 info("Toggle autopilot", "F8"),
                 info("Toggle auto hunt", "F9"),
                 info("Stop everything now", "F10"),
@@ -684,6 +687,7 @@ function Menu:view()
         selected = current,
         destination = context.destination,
         hints = HINTS,
+        device = self.device or "keys",
         version = self.version,
     }
 end

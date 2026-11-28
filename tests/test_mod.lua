@@ -737,13 +737,185 @@ function Tests.long_walks_follow_the_planned_path_around_the_sea()
     Expect.falsy(logged(planned, "frame error"))
 end
 
-function Tests.missing_icon_textures_do_not_break_the_hud()
-    local world = boot({ textures = false })
+function Tests.the_player_controller_is_not_searched_for_every_frame()
+    local trip = far_trip()
+    local world = boot_trip(trip)
+    local before = world.controller_searches
+    for _ = 1, 1200 do
+        world.frame(0.05)
+    end
+    Expect.truthy(world.controller_searches - before <= 1,
+        "searched for the controller " .. (world.controller_searches - before) .. " times in 1200 frames")
+    Expect.falsy(logged(world, "frame error"))
+end
+
+function Tests.icons_already_in_memory_are_drawn_without_loading()
+    local world = boot()
+    world.frame()
+    world.press("F8")
+    world.run(1)
+    Expect.contains(world.textures[1], "T_SalesPerson_icon_normal")
+    Expect.equal(world.sync_loads, 0)
+end
+
+function Tests.icons_the_game_has_not_loaded_are_loaded_between_frames_not_while_drawing()
+    local world = boot({ textures = "later" })
+    world.frame()
+    world.press("F8")
+    world.run(1)
+    Expect.contains(world.textures[1], "T_SalesPerson_icon_normal")
+    Expect.truthy(world.sync_loads >= 1)
+    Expect.equal(world.loads_while_drawing, 0)
+    Expect.truthy(logged(world, "textures: loading /Game/Pal/Texture/PalIcon/Normal/T_SalesPerson_icon_normal"))
+    Expect.falsy(logged(world, "frame error"))
+end
+
+function Tests.icons_load_one_at_a_time_with_a_pause_between()
+    local world = boot({ textures = "later" })
+    world.frame()
+    world.press("INS")
+    local previous, last_load_at = world.sync_loads, nil
+    for _ = 1, 240 do
+        world.frame()
+        local added = world.sync_loads - previous
+        previous = world.sync_loads
+        Expect.truthy(added <= 1, "loaded " .. added .. " textures in one frame")
+        if added == 1 then
+            if last_load_at then
+                Expect.truthy(world.time - last_load_at >= 0.1, "two loads " .. (world.time - last_load_at) .. " s apart")
+            end
+            last_load_at = world.time
+        end
+    end
+    Expect.truthy(world.sync_loads >= 2, "loaded " .. world.sync_loads .. " textures for the menu")
+    Expect.equal(world.loads_while_drawing, 0)
+end
+
+function Tests.icons_wait_for_the_game_when_code_cannot_run_between_frames()
+    local world = boot({ textures = "later", game_thread = false })
     world.frame()
     world.press("F8")
     world.run(1)
     Expect.equal(#world.textures, 0)
+    Expect.equal(world.sync_loads, 0)
     Expect.truthy(world.shows("AUTOPILOT - ON FOOT"))
+    world.textures_in_memory = true
+    world.run(20)
+    Expect.contains(world.textures[1], "T_SalesPerson_icon_normal")
+    Expect.falsy(logged(world, "frame error"))
+end
+
+function Tests.missing_icon_textures_do_not_break_the_hud_and_are_not_retried_every_frame()
+    local world = boot({ textures = false })
+    world.frame()
+    world.press("F8")
+    world.run(10)
+    Expect.equal(#world.textures, 0)
+    Expect.truthy(world.shows("AUTOPILOT - ON FOOT"))
+    Expect.truthy(world.sync_loads >= 1 and world.sync_loads < 5, "tried " .. world.sync_loads .. " loads in 10 s")
+    Expect.truthy(logged(world, "could not load"))
+    Expect.falsy(logged(world, "frame error"))
+end
+
+local UP, DOWN, RIGHT = "Gamepad_DPad_Up", "Gamepad_DPad_Down", "Gamepad_DPad_Right"
+local A, B, LB = "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Right", "Gamepad_LeftShoulder"
+
+local function menu_shown(world)
+    return world.shows("ENCOSTED")
+end
+
+function Tests.holding_dpad_up_opens_and_closes_the_menu()
+    local world = boot()
+    world.frame()
+    world.hold(UP)
+    world.run(0.4)
+    Expect.falsy(menu_shown(world))
+    world.run(0.4)
+    Expect.truthy(menu_shown(world))
+    world.run(1.0)
+    Expect.truthy(menu_shown(world), "the hold that opened the menu closed it again")
+    world.release(UP)
+    world.run(0.2)
+    Expect.truthy(menu_shown(world))
+    world.hold(UP)
+    world.run(0.8)
+    Expect.falsy(menu_shown(world))
+    Expect.falsy(logged(world, "frame error"))
+end
+
+function Tests.the_controller_moves_and_changes_rows_in_the_open_menu()
+    local world = boot()
+    world.frame()
+    world.press("INS")
+    world.run(0.1)
+    world.tap(LB)
+    world.frame()
+    Expect.truthy(world.shows("Menu button on screen"))
+    world.tap(A)
+    world.frame()
+    Expect.contains(world.saved(), "hud.menu_button=false")
+    world.tap(DOWN)
+    world.frame()
+    world.tap(RIGHT)
+    world.frame()
+    Expect.contains(world.saved(), "hud.hint=false")
+    world.tap(B)
+    world.frame()
+    Expect.falsy(menu_shown(world))
+    Expect.falsy(world.shows("MENU"))
+end
+
+function Tests.the_character_ignores_the_controller_only_while_the_menu_is_open()
+    local world = boot()
+    world.frame()
+    Expect.falsy(world.input_disabled)
+    world.press("INS")
+    world.run(0.1)
+    Expect.truthy(world.input_disabled)
+    world.tap(B)
+    world.frame()
+    world.frame()
+    Expect.falsy(world.input_disabled)
+end
+
+function Tests.the_menu_button_shows_the_button_of_the_device_in_use()
+    local world = boot()
+    world.frame()
+    Expect.truthy(world.shows("MENU"))
+    Expect.falsy(world.shows("HOLD"))
+    world.axis("Gamepad_LeftY", 1.0)
+    world.run(0.2)
+    Expect.truthy(world.shows("MENU"))
+    Expect.truthy(world.shows("HOLD"))
+    world.axis("Gamepad_LeftY", 0.0)
+    world.axis("MouseX", 4.0)
+    world.run(0.2)
+    Expect.falsy(world.shows("HOLD"))
+end
+
+function Tests.the_open_menu_shows_controller_buttons_once_a_controller_is_used()
+    local world = boot()
+    world.frame()
+    world.press("INS")
+    world.run(0.1)
+    Expect.truthy(world.shows("PgUp/PgDn"))
+    world.tap(DOWN)
+    world.run(0.1)
+    Expect.truthy(world.shows("LB/RB"))
+    Expect.falsy(world.shows("PgUp/PgDn"))
+end
+
+function Tests.a_game_without_controller_reads_keeps_the_keyboard_menu()
+    local world = boot({ pad = false })
+    world.frame()
+    world.hold(UP)
+    world.run(1.0)
+    Expect.falsy(menu_shown(world))
+    world.press("INS")
+    world.run(0.1)
+    Expect.truthy(menu_shown(world))
+    Expect.falsy(world.shows("HOLD"))
+    Expect.truthy(logged(world, "controller buttons cannot be read"))
     Expect.falsy(logged(world, "frame error"))
 end
 

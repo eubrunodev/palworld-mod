@@ -20,6 +20,7 @@ local DEFAULTS = {
     ["hud.arrow"] = true,
     ["hud.coordinates"] = true,
     ["hud.hint"] = true,
+    ["hud.menu_button"] = true,
     ["hud.minimap"] = true,
     ["minimap.size"] = "medium",
     ["minimap.range"] = 500,

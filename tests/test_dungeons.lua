@@ -303,6 +303,27 @@ function Tests.in_game_the_menu_lists_open_dungeons_with_their_level()
     Expect.falsy(logged(world, "frame error"))
 end
 
+function Tests.in_game_open_dungeons_are_not_read_in_full_every_few_seconds()
+    local cavern = { name = "Hillside Cavern", level = 24, north = 60.0 }
+    local world = boot({ player_level = 25, dungeons = { cavern, { name = "Mossy Hollow", level = 20, north = 40.0 } } })
+    world.frame()
+    local reads = world.dungeon_name_reads
+    Expect.equal(reads, 2)
+    world.run(30)
+    Expect.equal(world.dungeon_name_reads, reads)
+    world.press("INS")
+    world.frame()
+    Expect.truthy(world.shows("Lv 24 Hillside Cavern"))
+    cavern.defeated = true
+    world.run(6)
+    world.frame()
+    Expect.falsy(world.shows("Hillside Cavern"))
+    Expect.truthy(world.shows("Mossy Hollow"))
+    world.run(60)
+    Expect.truthy(world.dungeon_name_reads > reads, "never read the dungeons in full again")
+    Expect.falsy(logged(world, "frame error"))
+end
+
 function Tests.in_game_f8_walks_to_the_nearest_dungeon_you_can_fight()
     local world = boot({
         player_level = 25,

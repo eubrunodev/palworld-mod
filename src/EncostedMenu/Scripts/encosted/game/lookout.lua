@@ -18,6 +18,7 @@ local RARE_INTERVAL = 2.0
 local CAMP_INTERVAL = 2.0
 local WORKER_INTERVAL = 0.5
 local EGG_INTERVAL = 10.0
+local EGG_SEARCH_INTERVAL = 20.0
 local INVADER_ENEMY = 1
 local EGG_CLASSES = {
     "PalMapObjectHatchingEggModel",
@@ -426,22 +427,46 @@ local function read_incubator(model, key)
     }
 end
 
-local function scan_eggs()
-    local found, seen, searched = {}, {}, false
-    for _, class in ipairs(EGG_CLASSES) do
+-- FindAllOf walks every object in the game, tens of milliseconds inside a world, so searching
+-- all incubator classes every scan made the game stutter. The first scan searches every class;
+-- after that one class is searched again every EGG_SEARCH_INTERVAL seconds, in turn, and the
+-- incubators already found are read again on every scan.
+local function search_eggs(now)
+    local classes
+    if not state.egg_models then
+        state.egg_models, state.egg_turn = {}, 0
+        classes = EGG_CLASSES
+    elseif due(state.egg_searched_at, now, EGG_SEARCH_INTERVAL) then
+        state.egg_turn = state.egg_turn % #EGG_CLASSES + 1
+        classes = { EGG_CLASSES[state.egg_turn] }
+    else
+        return
+    end
+    state.egg_searched_at = now
+    for _, class in ipairs(classes) do
         local ok, listed = pcall(FindAllOf, class)
-        searched = searched or ok
-        for _, model in ipairs(ok and type(listed) == "table" and listed or {}) do
+        if ok then
+            state.egg_models[class] = type(listed) == "table" and listed or {}
+            state.eggs_searchable = true
+        end
+    end
+end
+
+local function scan_eggs(now)
+    search_eggs(now)
+    if not state.eggs_searchable then
+        note("eggs", "incubators not readable")
+        return false
+    end
+    local found, seen = {}, {}
+    for _, class in ipairs(EGG_CLASSES) do
+        for _, model in ipairs(state.egg_models[class] or {}) do
             local key = usable(model) and address(model)
             if key and not seen[key] then
                 seen[key] = true
                 found[#found + 1] = read_incubator(model, key)
             end
         end
-    end
-    if not searched then
-        note("eggs", "incubators not readable")
-        return false
     end
     note("eggs", "incubators readable")
     return found
@@ -486,7 +511,7 @@ local function scan(now, request)
     if request.eggs then
         if due(state.eggs_at, now, EGG_INTERVAL) then
             state.eggs_at = now
-            report.eggs = scan_eggs()
+            report.eggs = scan_eggs(now)
             report.eggs_at = now
         end
     elseif state.eggs_at then

@@ -361,6 +361,14 @@ function FakeGame.install(options)
         mounted = options.mounted == true,
         jumps = 0,
         oversized_calls = 0,
+        sync_loads = 0,
+        loads_while_drawing = 0,
+        loaded_textures = {},
+        game_thread = {},
+        drawing = false,
+        pad = { down = {}, pressed = {}, since = {}, analog = {} },
+        input_disabled = false,
+        controller_searches = 0,
         texts = {},
         rects = 0,
         lines = 0,
@@ -393,12 +401,26 @@ function FakeGame.install(options)
             end
             return { IsValid = function() return false end }
         end,
+        DisableInput = function() world.input_disabled = true end,
+        EnableInput = function() world.input_disabled = false end,
     })
     local controller = object({
         Pawn = pawn,
         GetControlRotation = function() return { Pitch = world.pitch, Yaw = world.yaw, Roll = 0.0 } end,
         SetControlRotation = function(_, rotation) world.yaw = rotation.Yaw end,
     })
+    if options.pad ~= false then
+        local function key_name(key)
+            return key.KeyName:ToString()
+        end
+        controller.IsInputKeyDown = function(_, key) return world.pad.down[key_name(key)] == true end
+        controller.WasInputKeyJustPressed = function(_, key) return world.pad.pressed[key_name(key)] == true end
+        controller.GetInputKeyTimeDown = function(_, key)
+            local since = world.pad.since[key_name(key)]
+            return since and world.time - since or 0.0
+        end
+        controller.GetInputAnalogKeyState = function(_, key) return world.pad.analog[key_name(key)] or 0.0 end
+    end
     local hud = object({
         Canvas = object({
             K2_TextSize = function(_, _, text, scale) return { X = #text * 9.0 * scale.X, Y = 20.0 * scale.Y } end,
@@ -436,6 +458,11 @@ function FakeGame.install(options)
         return nil
     end
     ExecuteWithDelay = function() end
+    -- UE4SS runs these at the next engine tick, before the frame is drawn.
+    ExecuteInGameThread = function(callback) world.game_thread[#world.game_thread + 1] = callback end
+    if options.game_thread == false then
+        ExecuteInGameThread = nil
+    end
     FindAllOf = function(class)
         if class == "Font" then
             return { object({ GetFullName = function() return "Font /Game/Pal/Font/Main.Main" end }) }
@@ -465,9 +492,22 @@ function FakeGame.install(options)
         if options.textures == false then
             return nil
         end
+        if options.textures == "later" and not world.textures_in_memory and not world.loaded_textures[path] then
+            return nil
+        end
         return object({ path = path })
     end
-    LoadAsset = function() end
+    LoadAsset = function(path)
+        world.sync_loads = world.sync_loads + 1
+        if world.drawing then
+            world.loads_while_drawing = world.loads_while_drawing + 1
+        end
+        if options.textures == false then
+            return nil
+        end
+        world.loaded_textures[path] = true
+        return object({ path = path })
+    end
     print = function(message) world.logs[#world.logs + 1] = tostring(message) end
     os.clock = function() return world.time end
     io.open = function(path, mode)
@@ -486,7 +526,12 @@ function FakeGame.install(options)
             close = function() end,
         }
     end
-    package.loaded.UEHelpers = { GetPlayerController = function() return controller end }
+    package.loaded.UEHelpers = {
+        GetPlayerController = function()
+            world.controller_searches = world.controller_searches + 1
+            return controller
+        end,
+    }
 
     function world.respawn()
         world.movement.player = stepping(options.step_height, options.steps_locked)
@@ -499,11 +544,39 @@ function FakeGame.install(options)
         callback()
     end
 
+    -- Controller buttons, by Unreal key name. A tap is seen as "just pressed" for one frame.
+    function world.tap(button)
+        world.pad.pressed[button] = true
+    end
+
+    function world.hold(button)
+        world.pad.down[button] = true
+        world.pad.pressed[button] = true
+        world.pad.since[button] = world.time
+    end
+
+    function world.release(button)
+        world.pad.down[button] = nil
+        world.pad.since[button] = nil
+    end
+
+    function world.axis(name, value)
+        world.pad.analog[name] = value
+    end
+
     function world.frame(elapsed)
         world.time = world.time + (elapsed or 1.0 / 60.0)
+        local ticked = world.game_thread
+        world.game_thread = {}
+        for _, callback in ipairs(ticked) do
+            callback()
+        end
         world.texts, world.rects, world.lines, world.textures = {}, 0, 0, {}
         world.input = nil
+        world.drawing = true
         world.hooks[HUD_HOOK](wrapped(hud), wrapped(1920), wrapped(1080))
+        world.drawing = false
+        world.pad.pressed = {}
         if world.input then
             local step = elapsed or 1.0 / 60.0
             if not world.blocked then

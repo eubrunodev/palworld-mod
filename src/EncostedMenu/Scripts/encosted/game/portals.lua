@@ -12,6 +12,7 @@ local SUBSYSTEM_CLASS = "PalDungeonWorldSubsystem"
 local MODEL_PATH = "/Script/Pal.Default__PalDungeonInstanceModel"
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
 local READ_INTERVAL = 5.0
+local STATIC_REFRESH = 60.0
 local SEARCH_INTERVAL = 10.0
 local PIN_RETRY = 10.0
 local BOSS_DEAD = 1
@@ -112,6 +113,14 @@ local function remaining(model, context)
     return seconds
 end
 
+local function boss_state(model)
+    local boss = number(call(model, "GetBossState"))
+    if not boss then
+        boss = number(attempt(function() return model.BossState end))
+    end
+    return boss
+end
+
 local function read_model(model, key, markers, context, now)
     if not usable(model) then
         return nil
@@ -124,10 +133,7 @@ local function read_model(model, key, markers, context, now)
     if not level then
         level = number(attempt(function() return model.Level end))
     end
-    local boss = number(call(model, "GetBossState"))
-    if not boss then
-        boss = number(attempt(function() return model.BossState end))
-    end
+    local boss = boss_state(model)
     local name = text(call(model, "GetDungeonNameText"))
     local class = text(attempt(function() return model:GetFullName() end)) or ""
     local seconds = remaining(model, context)
@@ -142,6 +148,24 @@ local function read_model(model, key, markers, context, now)
         y = position.y,
         z = position.z,
     }
+end
+
+-- There can be over a hundred open dungeons and a full read costs about ten game calls each,
+-- which made the game stutter every READ_INTERVAL. What does not change while a dungeon is open
+-- (entrance, name, level, closing time) is kept for STATIC_REFRESH seconds; only the boss state
+-- is read again in between.
+local function refreshed(known, model)
+    local defeated = boss_state(model) == BOSS_DEAD
+    if defeated == known.info.defeated then
+        return known.info
+    end
+    local copy = {}
+    for field, value in pairs(known.info) do
+        copy[field] = value
+    end
+    copy.defeated = defeated
+    known.info = copy
+    return copy
 end
 
 local function player_level(controller)
@@ -203,8 +227,22 @@ function Portals:read(controller, now)
         return markers
     end
     local open, hidden = {}, 0
+    local known, seen = self.known or {}, {}
     local walked = walk(attempt(function() return subsystem.InstanceModelMap end), function(key, model)
-        local found = read_model(model, key, lookup, controller, now)
+        local place = usable(model) and attempt(function() return model:GetAddress() end)
+        local cached = place and known[place]
+        local found
+        if cached and now >= cached.read_at and now - cached.read_at < STATIC_REFRESH then
+            found = refreshed(cached, model)
+        else
+            found = read_model(model, key, lookup, controller, now)
+            if found and place then
+                known[place] = { info = found, read_at = now }
+            end
+        end
+        if place then
+            seen[place] = true
+        end
         if found then
             open[#open + 1] = found
         elseif found == false then
@@ -215,6 +253,12 @@ function Portals:read(controller, now)
         note("list", "dungeon list not readable")
         return { level = level }
     end
+    for place in pairs(known) do
+        if not seen[place] then
+            known[place] = nil
+        end
+    end
+    self.known = known
     table.sort(open, function(a, b)
         if a.x == b.x then
             return a.y < b.y

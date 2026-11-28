@@ -119,7 +119,8 @@ Plus a matchup card that tells you which of your Pals to send out against the on
 | ⛰️ | Walks planned around sea and steep ground on a coarse map of the world, instead of a straight line | Tested, accuracy untested in game |
 | 📍 | 27 destinations: Black Marketeers, Pal Merchants, Wandering Merchants, plus 174 fast travel points and your bases | Tested |
 | ⌨️ | Keyboard-driven menu with saved options | Simulated |
-| 🖼️ | Portraits drawn from the game's own icon textures | Texture names confirmed, loading untested in game |
+| 🎮 | Controller-driven menu, opened by holding D-pad up, with an on-screen plate showing the button | Simulated, controller reads untested in game |
+| 🖼️ | Portraits drawn from the game's own icon textures, loaded one at a time between frames when the game has not loaded them yet | Drawn at the title screen, loading between frames untested in a world |
 | 🏹 | Auto hunt: walks to nearby wild Pals along the game's own paths, around walls, water and ledges, orders your partner to attack, skips Alphas and much stronger Pals, stops on low health | Simulated, game calls untested in game |
 | 🔮 | Capture weakened: throws your own spheres at a weakened wild Pal through the game's throw button | Simulated, throw button untested in game |
 | 🥾 | Step over ledges: you and the Pal you ride walk over small steps instead of stopping at them, up to a height you pick | Simulated, untested in game |
@@ -165,8 +166,13 @@ Plus a matchup card that tells you which of your Pals to send out against the on
 - The automatic card shows for any wild Pal near the center of the screen, within about 60 meters. Set
   **Battle > Enemy** to "Pal I aim at" if that is too often.
 - The minimap is a cut of the game's own world map texture, `T_WorldMap`, placed with the world bounds from
-  the game data. Loading that texture has not run in the real game yet. If it cannot be loaded or drawn, the
-  minimap shows a plain grid with the same markers and `UE4SS.log` says so. The texture is the whole map, so
+  the game data. UE4SS's `LoadAsset` is synchronous, and calling it while the HUD draws inside a world froze
+  the game, so the mod never loads while drawing. An icon the game has not loaded is loaded through
+  `ExecuteInGameThread`, which UE4SS runs at the engine tick outside the draw, one icon at a time with a pause
+  after each. The first five loads are named in `UE4SS.log` before they start, so a load that hangs is named there.
+  The map texture is not loaded by the mod: it is drawn once the game has loaded it for its own UI, and looked
+  up again every 15 seconds. Until then the minimap shows a plain grid with the same markers, portraits show
+  their fallback, and `UE4SS.log` says so. The texture is the whole map, so
   places you have not explored yet show without the fog the game's own map puts over them.
 - **Map & Radar > Move minimap** closes the menu and makes the minimap follow your mouse. It reads how far the
   camera turned, so the view turns while you place it. It cannot be moved while autopilot steers the camera.
@@ -288,6 +294,23 @@ dungeon list, your level and the map pins could be reached, such as `dungeon lis
 | <kbd>F9</kbd> | Start and stop auto hunt |
 | <kbd>F10</kbd> | Stop everything |
 
+With a controller, including the touch controller of Steam Link:
+
+| Button | Action |
+| :-: | --- |
+| Hold D-pad up | Open and close the menu |
+| D-pad up and down | Select a row |
+| D-pad left and right, or A | Change the selected row, pick a destination, run an action |
+| LB and RB | Switch page |
+| B | Close the menu |
+
+While the menu is closed, a small **MENU** plate in the top left corner shows which button opens it: the
+Insert key, or a D-pad with its up arm lit once you use a controller. **Settings > Menu button on screen**
+hides it. While the menu is open your character ignores the controller and the keyboard, so the buttons
+that drive the menu do not also jump or attack; autopilot keeps running. The controller is read through the
+game's own player controller, which has not run in the real game yet. If it cannot be read, `UE4SS.log`
+says so and the keyboard keys still work.
+
 To put the minimap somewhere else, open **Map & Radar > Move minimap**. The menu closes and the minimap
 follows the mouse. The arrow keys nudge it, <kbd>Insert</kbd> places it and <kbd>F10</kbd> puts it back where
 it was. The spot is saved with your other options.
@@ -322,8 +345,8 @@ src/EncostedMenu/            the mod, copied as is into the game
                              fast travel points and route planning, hunt and capture logic,
                              Pal spawn areas, terrain grid and path search
     application/             settings, menu model, per-frame session, matchup advice, hunting, alerts
-    ui/                      menu, travel card, trip strip, matchup card, hunt card, alert notices and
-                             minimap drawing, theme
+    ui/                      menu, travel card, trip strip, matchup card, hunt card, alert notices,
+                             menu button and minimap drawing, theme
     game/                    the only code that talks to the game
     data/destinations.lua    generated from data/destinations.json
     data/pal_names.lua       generated from data/pal_names.json

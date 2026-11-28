@@ -81,14 +81,18 @@ function struct_size(struct, depth)
         return nil
     end
     local size, current = 0, struct
-    while current and size == 0 do
+    for _ = 1, NESTING_LIMIT do
         size = extent(current, depth)
         if size == nil then
             return nil
         end
-        if size == 0 then
-            local ok, parent = pcall(current.GetSuperStruct, current)
-            current = ok and Unreal.usable(parent) and parent or nil
+        if size > 0 then
+            break
+        end
+        local ok, parent = pcall(current.GetSuperStruct, current)
+        current = ok and Unreal.usable(parent) and parent or nil
+        if not current then
+            break
         end
     end
     if key then
@@ -224,9 +228,31 @@ function Unreal.default_object(path)
     return default_objects[path]
 end
 
+-- UEHelpers:GetPlayerController() runs FindAllOf("PlayerController"), a walk over every
+-- object in the game. Inside a world that is hundreds of thousands of objects, and the mod
+-- asks for the controller several times a frame, which made the game lag. The controller is
+-- kept while it is valid and has a character. Without one (no controller yet, the player is
+-- respawning, or it is left over from a world that closed) it is searched for again, at most
+-- once a second.
+local CONTROLLER_SEARCH_INTERVAL = 1.0
+local known_controller, controller_searched_at = nil, nil
+
 function Unreal.controller()
+    local cached = known_controller
+    if cached ~= nil and not Unreal.usable(cached) then
+        cached, known_controller = nil, nil
+    end
+    if cached and Unreal.pawn_of(cached) then
+        return cached
+    end
+    local now = os.clock()
+    if controller_searched_at and now >= controller_searched_at and now - controller_searched_at < CONTROLLER_SEARCH_INTERVAL then
+        return cached
+    end
+    controller_searched_at = now
     local found = Unreal.attempt(function() return UEHelpers:GetPlayerController() end)
-    return Unreal.usable(found) and found or nil
+    known_controller = Unreal.usable(found) and found or cached
+    return known_controller
 end
 
 function Unreal.pawn_of(player_controller)

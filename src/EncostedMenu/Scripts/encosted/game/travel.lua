@@ -14,10 +14,10 @@ local INTERVAL = 3.0
 -- returns the whole 534 byte struct by value, which crashes UE4SS (see unreal.lua).
 local SETTINGS_HOLDERS = { "PalOptionSubsystem", "PalOptionReplicator" }
 local SETTINGS_PROPERTY = "OptionWorldSettings"
-local SETTINGS_SEARCH_INTERVAL = 10.0
+local SETTINGS_SEARCH_INTERVAL = 30.0
 
 local state = {}
-local holders, holders_searched_at = {}, nil
+local holders, holders_searched_at = {}, {}
 
 local function note(key, message)
     Journal.note("travel", key, message)
@@ -166,26 +166,27 @@ local function read_bases(locations, tool, context)
     return bases
 end
 
-local function find_holders(now)
-    local due = holders_searched_at == nil or now < holders_searched_at or now - holders_searched_at >= SETTINGS_SEARCH_INTERVAL
-    for _, class in ipairs(SETTINGS_HOLDERS) do
-        if not usable(holders[class]) then
-            holders[class] = nil
-            if due then
-                local found = attempt(function() return FindFirstOf(class) end)
-                holders[class] = usable(found) and found or nil
-            end
-        end
+-- FindFirstOf walks the game's objects, and a class that is not there costs a walk over all of
+-- them, so a holder is only searched for when the ones before it gave nothing.
+local function holder_of(class, now)
+    local holder = holders[class]
+    if usable(holder) then
+        return holder
     end
-    if due then
-        holders_searched_at = now
+    holders[class] = nil
+    local last = holders_searched_at[class]
+    if last and now >= last and now - last < SETTINGS_SEARCH_INTERVAL then
+        return nil
     end
+    holders_searched_at[class] = now
+    local found = attempt(function() return FindFirstOf(class) end)
+    holders[class] = usable(found) and found or nil
+    return holders[class]
 end
 
 local function read_rules(now)
-    find_holders(now)
     for _, class in ipairs(SETTINGS_HOLDERS) do
-        local holder = holders[class]
+        local holder = holder_of(class, now)
         local settings = holder and attempt(function() return holder[SETTINGS_PROPERTY] end)
         local enabled = settings and attempt(function() return settings.bEnableFastTravel end)
         if type(enabled) == "boolean" then

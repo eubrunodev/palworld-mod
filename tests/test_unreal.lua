@@ -145,6 +145,63 @@ function Tests.plain_lua_functions_are_called_directly()
     Expect.equal(Unreal.call(object, "Ping", "!"), "pong!")
 end
 
+local function fresh_unreal(find)
+    local saved_helpers, saved_clock = package.loaded.UEHelpers, os.clock
+    local clock = { now = 100.0 }
+    package.loaded.UEHelpers = { GetPlayerController = function() clock.searches = (clock.searches or 0) + 1; return find() end }
+    package.loaded["encosted.game.unreal"] = nil
+    os.clock = function() return clock.now end
+    local module = require("encosted.game.unreal")
+    package.loaded["encosted.game.unreal"] = nil
+    package.loaded.UEHelpers = saved_helpers
+    return module, clock, function() os.clock = saved_clock end
+end
+
+local function controller_with(pawn)
+    local state = { valid = true }
+    state.object = { IsValid = function() return state.valid end, Pawn = pawn }
+    return state
+end
+
+function Tests.the_controller_is_found_once_and_kept()
+    local pawn = { IsValid = function() return true end }
+    local first = controller_with(pawn)
+    local module, clock, restore = fresh_unreal(function() return first.object end)
+    for _ = 1, 50 do
+        Expect.equal(module.controller(), first.object)
+        clock.now = clock.now + 0.1
+    end
+    restore()
+    Expect.equal(clock.searches, 1)
+end
+
+function Tests.a_controller_that_goes_away_is_searched_for_again_once_a_second()
+    local pawn = { IsValid = function() return true end }
+    local first, second = controller_with(pawn), controller_with(pawn)
+    local current = first
+    local module, clock, restore = fresh_unreal(function() return current.object end)
+    Expect.equal(module.controller(), first.object)
+    first.valid, current = false, second
+    clock.now = clock.now + 0.5
+    Expect.equal(module.controller(), nil)
+    Expect.equal(clock.searches, 1)
+    clock.now = clock.now + 0.6
+    Expect.equal(module.controller(), second.object)
+    restore()
+    Expect.equal(clock.searches, 2)
+end
+
+function Tests.a_controller_without_a_character_is_kept_while_searching_slowly()
+    local lonely = controller_with(nil)
+    local module, clock, restore = fresh_unreal(function() return lonely.object end)
+    for _ = 1, 30 do
+        Expect.equal(module.controller(), lonely.object)
+        clock.now = clock.now + 0.1
+    end
+    restore()
+    Expect.truthy(clock.searches <= 4, "searched " .. tostring(clock.searches) .. " times in 3 seconds")
+end
+
 function Tests.missing_objects_methods_and_errors_give_nothing()
     Expect.equal(Unreal.call(nil, "Anything"), nil)
     Expect.falsy(Unreal.try(nil, "Anything"))

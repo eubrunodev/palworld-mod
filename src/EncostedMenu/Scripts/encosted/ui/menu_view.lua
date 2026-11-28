@@ -12,7 +12,19 @@ local SELECTOR = 210.0
 local TEXT_HEIGHT = 27.0
 local LORE_LINES = 4
 local COMING_SOON = "Coming soon"
-local KEYS = { { "Up/Down", "Select" }, { "Left/Right", "Change" }, { "PgUp/PgDn", "Tabs" }, { "Ins", "Close" } }
+-- The buttons shown follow the device last used: keyboard, or a controller.
+local KEYS = {
+    keys = { { "Up/Down", "Select" }, { "Left/Right", "Change" }, { "PgUp/PgDn", "Tabs" }, { "Ins", "Close" } },
+    pad = { { "D-pad", "Select" }, { "A", "Change" }, { "LB/RB", "Tabs" }, { "B", "Close" } },
+}
+local CAPS = {
+    keys = { previous = "PgUp", next = "PgDn", close = "Ins", launch = "F8" },
+    pad = { previous = "LB", next = "RB", close = "B", launch = "A" },
+}
+
+local function caps_of(view)
+    return CAPS[view.device] or CAPS.keys
+end
 local GLYPHS = {
     autopilot = { { 12, 3, 14, 10, 21, 12, 14, 14, 12, 21, 10, 14, 3, 12, 10, 10, 12, 3 } },
     battle = { { 5, 5, 17, 17 }, { 19, 5, 7, 17 }, { 14, 20, 20, 14 }, { 4, 14, 10, 20 } },
@@ -157,21 +169,22 @@ local function draw_header(p, view, x, y, width)
     disc(p, emblem_x, center_y, 7.0 * u, Theme.accent_bright)
     write(p, "ENCOSTED", emblem_x + 36.0 * u, middle(p, center_y, 1.1), 1.1, Theme.text)
 
+    local caps = caps_of(view)
     local close_right = x + width - SIDE * u
-    local close_cap = keycap_width(p, "Ins", 0.6)
-    keycap(p, "Ins", close_right - close_cap, center_y, 0.6)
+    local close_cap = keycap_width(p, caps.close, 0.6)
+    keycap(p, caps.close, close_right - close_cap, center_y, 0.6)
     right_aligned(p, "CLOSE", close_right - close_cap - 10.0 * u, middle(p, center_y, 0.5), 0.5, Theme.muted)
 
     local spacing = 30.0 * u
     local sizes, widths = {}, {}
-    local total = keycap_width(p, "PgUp", 0.55) + keycap_width(p, "PgDn", 0.55) + spacing * (#view.pages + 1)
+    local total = keycap_width(p, caps.previous, 0.55) + keycap_width(p, caps.next, 0.55) + spacing * (#view.pages + 1)
     for index, page in ipairs(view.pages) do
         sizes[index] = page.active and 0.8 or 0.68
         widths[index] = width_of(p, page.label, sizes[index])
         total = total + widths[index]
     end
     local cursor = x + (width - total) / 2.0
-    cursor = cursor + keycap(p, "PgUp", cursor, center_y, 0.55) + spacing
+    cursor = cursor + keycap(p, caps.previous, cursor, center_y, 0.55) + spacing
     for index, page in ipairs(view.pages) do
         local label_width, size = widths[index], sizes[index]
         if index > 1 then
@@ -185,7 +198,7 @@ local function draw_header(p, view, x, y, width)
         write(p, page.label, cursor, middle(p, center_y, size), size, page.active and Theme.text or Theme.muted)
         cursor = cursor + label_width + spacing
     end
-    keycap(p, "PgDn", cursor, center_y, 0.55)
+    keycap(p, caps.next, cursor, center_y, 0.55)
 end
 
 local function layout(items, u)
@@ -233,7 +246,7 @@ local function draw_cursor(p, x, center_y)
     p.canvas:polygon(x - 16.0 * p.u, center_y, 10.0 * p.u, 3, Theme.gold)
 end
 
-local function draw_launch(p, item, x, y, width, height)
+local function draw_launch(p, item, x, y, width, height, launch_key)
     local canvas, u = p.canvas, p.u
     local half = height / 2.0
     local color = item.running and Theme.launch_stop or (item.active and Theme.launch_focus or Theme.launch)
@@ -243,8 +256,8 @@ local function draw_launch(p, item, x, y, width, height)
     local ink = item.running and Theme.text or Theme.ink
     canvas:polygon(x + half + 12.0 * u, y + half, 9.0 * u, 3, ink)
     write(p, item.label, x + half + 32.0 * u, middle(p, y + half, 0.85), 0.85, ink)
-    local cap = keycap_width(p, "F8", 0.55)
-    keycap(p, "F8", x + width - half - cap, y + half, 0.55, ink)
+    local cap = keycap_width(p, launch_key, 0.55)
+    keycap(p, launch_key, x + width - half - cap, y + half, 0.55, ink)
     if item.active then
         draw_cursor(p, x, y + half)
     end
@@ -395,7 +408,7 @@ local function draw_list(p, view, x, y, width, height)
         elseif line.tiles then
             draw_tiles(p, line, x, top, width)
         elseif line.item.launch then
-            draw_launch(p, line.item, x, top, width, line.height)
+            draw_launch(p, line.item, x, top, width, line.height, caps_of(view).launch)
         else
             draw_row(p, line.item, x, top, width, line.height)
         end
@@ -553,8 +566,9 @@ local function draw_footer(p, view, x, y, width)
     local center_y = y + FOOTER * u / 2.0
     write(p, view.version or "", x + (SIDE + CURSOR) * u, middle(p, center_y, 0.5), 0.5, Theme.dim)
     local cursor = x + width - SIDE * u
-    for index = #KEYS, 1, -1 do
-        local key, label = KEYS[index][1], KEYS[index][2]:upper()
+    local keys = KEYS[view.device] or KEYS.keys
+    for index = #keys, 1, -1 do
+        local key, label = keys[index][1], keys[index][2]:upper()
         cursor = cursor - width_of(p, label, 0.5)
         write(p, label, cursor, middle(p, center_y, 0.5), 0.5, Theme.muted)
         cursor = cursor - 8.0 * u - keycap_width(p, key, 0.55)
