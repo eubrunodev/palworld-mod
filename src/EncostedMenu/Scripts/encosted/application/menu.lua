@@ -561,7 +561,8 @@ local PAGES = {
                 },
                 keys,
                 info("Open and close with a controller", "Hold D-pad up"),
-                info("Move in the menu with a controller", "D-pad, A, B, LB, RB"),
+                info("Move in the menu with a controller", "D-pad, A, B"),
+                info("Switch page with a controller", "Up to the page names"),
                 info("Toggle autopilot", "F8"),
                 info("Toggle auto hunt", "F9"),
                 info("Stop everything now", "F10"),
@@ -601,6 +602,7 @@ end
 
 function Menu:toggle()
     self.open = not self.open
+    self.on_tabs = false
 end
 
 function Menu:page()
@@ -633,6 +635,13 @@ end
 function Menu:move(step)
     local items = self:items()
     local current = self:selected(items)
+    if self.on_tabs then
+        if step > 0 and current then
+            self.on_tabs = false
+            self.selection[self:page().id] = first_selectable(items, 1, 1)
+        end
+        return
+    end
     if not current then
         return
     end
@@ -640,12 +649,41 @@ function Menu:move(step)
     self.selection[self:page().id] = next_index or current
 end
 
+-- Up on a controller. From the first row it goes to the page names, where left and right
+-- switch page, so no shoulder button is needed (LB also calls your Pal in the game).
+-- The keyboard's up keeps wrapping around to the last row.
+function Menu:climb()
+    if self.on_tabs then
+        return
+    end
+    local items = self:items()
+    local current = self:selected(items)
+    if not current or current == first_selectable(items, 1, 1) then
+        self.on_tabs = true
+        return
+    end
+    self:move(-1)
+end
+
 function Menu:change(step)
+    if self.on_tabs then
+        self:turn_page(step)
+        return
+    end
     local items = self:items()
     local current = self:selected(items)
     if current then
         items[current].change(step)
     end
+end
+
+-- A on a controller: enters the list from the page names, changes the row forward otherwise.
+function Menu:confirm()
+    if self.on_tabs then
+        self:move(1)
+        return
+    end
+    self:change(1)
 end
 
 function Menu:turn_page(step)
@@ -656,6 +694,10 @@ function Menu:view()
     local page = self:page()
     local items = self:items()
     local current = self:selected(items)
+    local on_tabs = self.on_tabs or current == nil
+    if on_tabs then
+        current = nil
+    end
     local pages = {}
     for index, candidate in ipairs(PAGES) do
         pages[#pages + 1] = { id = candidate.id, label = candidate.label, active = index == self.page_index }
@@ -687,6 +729,7 @@ function Menu:view()
         selected = current,
         destination = context.destination,
         hints = HINTS,
+        tabs_focused = on_tabs,
         device = self.device or "keys",
         version = self.version,
     }

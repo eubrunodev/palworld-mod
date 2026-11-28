@@ -119,7 +119,7 @@ Plus a matchup card that tells you which of your Pals to send out against the on
 | ⛰️ | Walks planned around sea and steep ground on a coarse map of the world, instead of a straight line | Tested, accuracy untested in game |
 | 📍 | 27 destinations: Black Marketeers, Pal Merchants, Wandering Merchants, plus 174 fast travel points and your bases | Tested |
 | ⌨️ | Keyboard-driven menu with saved options | Simulated |
-| 🎮 | Controller-driven menu, opened by holding D-pad up, with an on-screen plate showing the button | Simulated, controller reads untested in game |
+| 🎮 | Controller-driven menu, opened by holding D-pad up, with an on-screen plate showing the button | Controller reads work in a world; holding the game's input untested |
 | 🖼️ | Portraits drawn from the game's own icon textures, loaded one at a time between frames when the game has not loaded them yet | Drawn at the title screen, loading between frames untested in a world |
 | 🏹 | Auto hunt: walks to nearby wild Pals along the game's own paths, around walls, water and ledges, orders your partner to attack, skips Alphas and much stronger Pals, stops on low health | Simulated, game calls untested in game |
 | 🔮 | Capture weakened: throws your own spheres at a weakened wild Pal through the game's throw button | Simulated, throw button untested in game |
@@ -301,15 +301,16 @@ With a controller, including the touch controller of Steam Link:
 | Hold D-pad up | Open and close the menu |
 | D-pad up and down | Select a row |
 | D-pad left and right, or A | Change the selected row, pick a destination, run an action |
-| LB and RB | Switch page |
+| D-pad up from the first row, then left and right | Switch page |
 | B | Close the menu |
 
-While the menu is closed, a small **MENU** plate in the top left corner shows which button opens it: the
-Insert key, or a D-pad with its up arm lit once you use a controller. **Settings > Menu button on screen**
-hides it. While the menu is open your character ignores the controller and the keyboard, so the buttons
-that drive the menu do not also jump or attack; autopilot keeps running. The controller is read through the
-game's own player controller, which has not run in the real game yet. If it cannot be read, `UE4SS.log`
-says so and the keyboard keys still work.
+The shoulder buttons are not used: LB also calls your Pal in the game. While the menu is closed, a small
+**MENU** plate in the top left corner shows which button opens it: the Insert key, or a D-pad with its up arm
+lit once you use a controller. **Settings > Menu button on screen** hides it. While the menu is open the
+game ignores the character's input and the player controller's own, so the buttons that drive the menu do
+not also jump or attack; autopilot keeps running. Switching off the character's input alone did not stop LB
+from calling the Pal in the game. The controller buttons are read through the game's player controller,
+which worked in a world; if they cannot be read, `UE4SS.log` says so and the keyboard keys still work.
 
 To put the minimap somewhere else, open **Map & Radar > Move minimap**. The menu closes and the minimap
 follows the mouse. The arrow keys nudge it, <kbd>Insert</kbd> places it and <kbd>F10</kbd> puts it back where

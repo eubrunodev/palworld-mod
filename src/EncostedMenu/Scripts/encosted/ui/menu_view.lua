@@ -13,14 +13,17 @@ local TEXT_HEIGHT = 27.0
 local LORE_LINES = 4
 local COMING_SOON = "Coming soon"
 -- The buttons shown follow the device last used: keyboard, or a controller.
+-- A controller has no page keys: up from the first row reaches the page names, so the page
+-- names get arrows instead of keycaps.
 local KEYS = {
     keys = { { "Up/Down", "Select" }, { "Left/Right", "Change" }, { "PgUp/PgDn", "Tabs" }, { "Ins", "Close" } },
-    pad = { { "D-pad", "Select" }, { "A", "Change" }, { "LB/RB", "Tabs" }, { "B", "Close" } },
+    pad = { { "D-pad", "Move" }, { "A", "Change" }, { "Up", "Tabs" }, { "B", "Close" } },
 }
 local CAPS = {
     keys = { previous = "PgUp", next = "PgDn", close = "Ins", launch = "F8" },
-    pad = { previous = "LB", next = "RB", close = "B", launch = "A" },
+    pad = { close = "B", launch = "A" },
 }
+local EDGE_ARROW = 20.0
 
 local function caps_of(view)
     return CAPS[view.device] or CAPS.keys
@@ -157,9 +160,24 @@ local function draw_frame(p, x, y, width, height)
     end
 end
 
+local function edge_width(p, label)
+    return label and keycap_width(p, label, 0.55) or EDGE_ARROW * p.u
+end
+
+-- The keycap that turns the page, or an arrow when there is none.
+local function page_edge(p, label, x, center_y, direction, lit)
+    if label then
+        return keycap(p, label, x, center_y, 0.55)
+    end
+    local width = EDGE_ARROW * p.u
+    chevron(p, x + width / 2.0, center_y, 7.0 * p.u, direction, lit and Theme.gold or Theme.chevron)
+    return width
+end
+
 local function draw_header(p, view, x, y, width)
     local canvas, u = p.canvas, p.u
     local center_y = y + HEADER * u / 2.0
+    local focused = view.tabs_focused
 
     local emblem_x = x + (SIDE + 24.0) * u
     disc(p, emblem_x, center_y, 23.0 * u, Theme.gold)
@@ -177,28 +195,32 @@ local function draw_header(p, view, x, y, width)
 
     local spacing = 30.0 * u
     local sizes, widths = {}, {}
-    local total = keycap_width(p, caps.previous, 0.55) + keycap_width(p, caps.next, 0.55) + spacing * (#view.pages + 1)
+    local total = edge_width(p, caps.previous) + edge_width(p, caps.next) + spacing * (#view.pages + 1)
     for index, page in ipairs(view.pages) do
         sizes[index] = page.active and 0.8 or 0.68
         widths[index] = width_of(p, page.label, sizes[index])
         total = total + widths[index]
     end
     local cursor = x + (width - total) / 2.0
-    cursor = cursor + keycap(p, caps.previous, cursor, center_y, 0.55) + spacing
+    cursor = cursor + page_edge(p, caps.previous, cursor, center_y, -1, focused) + spacing
     for index, page in ipairs(view.pages) do
         local label_width, size = widths[index], sizes[index]
         if index > 1 then
             diamond(p, cursor - spacing / 2.0, center_y, 3.0 * u, Theme.dim)
         end
+        local ink = page.active and Theme.text or Theme.muted
         if page.active then
-            canvas:rect(cursor - 14.0 * u, center_y - 20.0 * u, label_width + 28.0 * u, 40.0 * u, Theme.row)
+            canvas:rect(cursor - 14.0 * u, center_y - 20.0 * u, label_width + 28.0 * u, 40.0 * u, focused and Theme.focus or Theme.row)
             canvas:rect(cursor - 6.0 * u, y + HEADER * u - 3.0 * u, label_width + 12.0 * u, 2.0 * u, Theme.gold)
             diamond(p, cursor + label_width / 2.0, y + HEADER * u - 2.0 * u, 5.0 * u, Theme.gold)
+            if focused then
+                ink = Theme.ink
+            end
         end
-        write(p, page.label, cursor, middle(p, center_y, size), size, page.active and Theme.text or Theme.muted)
+        write(p, page.label, cursor, middle(p, center_y, size), size, ink)
         cursor = cursor + label_width + spacing
     end
-    keycap(p, caps.next, cursor, center_y, 0.55)
+    page_edge(p, caps.next, cursor, center_y, 1, focused)
 end
 
 local function layout(items, u)

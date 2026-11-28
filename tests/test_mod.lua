@@ -818,6 +818,7 @@ function Tests.missing_icon_textures_do_not_break_the_hud_and_are_not_retried_ev
 end
 
 local UP, DOWN, RIGHT = "Gamepad_DPad_Up", "Gamepad_DPad_Down", "Gamepad_DPad_Right"
+local LEFT = "Gamepad_DPad_Left"
 local A, B, LB = "Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Right", "Gamepad_LeftShoulder"
 
 local function menu_shown(world)
@@ -850,7 +851,16 @@ function Tests.the_controller_moves_and_changes_rows_in_the_open_menu()
     world.run(0.1)
     world.tap(LB)
     world.frame()
+    Expect.falsy(world.shows("Menu button on screen"), "LB turned the page, but it also calls the Pal in the game")
+    world.tap(UP)
+    world.frame()
+    world.tap(LEFT)
+    world.frame()
     Expect.truthy(world.shows("Menu button on screen"))
+    world.tap(A)
+    world.frame()
+    Expect.falsy(world.saved() and world.saved():find("hud.menu_button=false", 1, true), "A on the page names changed a row")
+    world.frame()
     world.tap(A)
     world.frame()
     Expect.contains(world.saved(), "hud.menu_button=false")
@@ -865,17 +875,20 @@ function Tests.the_controller_moves_and_changes_rows_in_the_open_menu()
     Expect.falsy(world.shows("MENU"))
 end
 
-function Tests.the_character_ignores_the_controller_only_while_the_menu_is_open()
+function Tests.the_game_ignores_input_only_while_the_menu_is_open()
     local world = boot()
     world.frame()
     Expect.falsy(world.input_disabled)
+    Expect.falsy(world.controller_input_disabled)
     world.press("INS")
     world.run(0.1)
     Expect.truthy(world.input_disabled)
+    Expect.truthy(world.controller_input_disabled)
     world.tap(B)
     world.frame()
     world.frame()
     Expect.falsy(world.input_disabled)
+    Expect.falsy(world.controller_input_disabled)
 end
 
 function Tests.the_menu_button_shows_the_button_of_the_device_in_use()
@@ -901,7 +914,7 @@ function Tests.the_open_menu_shows_controller_buttons_once_a_controller_is_used(
     Expect.truthy(world.shows("PgUp/PgDn"))
     world.tap(DOWN)
     world.run(0.1)
-    Expect.truthy(world.shows("LB/RB"))
+    Expect.truthy(world.shows("D-pad"))
     Expect.falsy(world.shows("PgUp/PgDn"))
 end
 

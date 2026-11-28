@@ -190,6 +190,31 @@ function Tests.menu_skips_planned_rows_and_wraps_around()
     Expect.equal(view.items[view.selected].label, "Start autopilot")
 end
 
+function Tests.controller_up_from_the_first_row_reaches_the_page_names()
+    local session = build()
+    session:frame(at_map(0, 0, 1.0), 1.0)
+    session:handle("menu")
+    session:handle("climb")
+    local view = session:frame(at_map(0, 0, 1.1), 1.1).menu
+    Expect.truthy(view.tabs_focused)
+    Expect.equal(view.selected, nil)
+    session:handle("right")
+    view = session:frame(at_map(0, 0, 1.2), 1.2).menu
+    Expect.equal(view.title, "Battle")
+    Expect.truthy(view.tabs_focused)
+    session:handle("left")
+    session:handle("confirm")
+    view = session:frame(at_map(0, 0, 1.3), 1.3).menu
+    Expect.equal(view.title, "Autopilot")
+    Expect.falsy(view.tabs_focused)
+    Expect.equal(view.items[view.selected].label, "Start autopilot")
+    session:handle("down")
+    session:handle("climb")
+    view = session:frame(at_map(0, 0, 1.4), 1.4).menu
+    Expect.falsy(view.tabs_focused)
+    Expect.equal(view.items[view.selected].label, "Start autopilot")
+end
+
 function Tests.menu_keys_do_nothing_while_closed()
     local session = build()
     session:frame(at_map(0, 0, 1.0), 1.0)

@@ -4,8 +4,10 @@ local Journal = require("encosted.game.journal")
 -- Reads the gamepad through the player controller, so the menu works with a controller,
 -- a real one or the touch controller of Steam Link, without any Steam Input setup.
 -- Holding D-pad up opens and closes the menu. While it is open the D-pad moves and
--- changes, A changes the row forward, B closes, LB and RB turn the page, and the
--- character ignores the controller so those buttons do not also jump or attack.
+-- changes, up from the first row reaches the page names, A changes the row forward and
+-- B closes. The shoulder buttons are left out: LB calls your Pal even with the
+-- character's input off. The character and the controller ignore input while the menu
+-- is open, so the buttons that drive it do not also act in the game.
 local Pad = {}
 
 local HOLD_TO_TOGGLE = 0.6
@@ -14,14 +16,12 @@ local STICK_SHARE = 0.35
 local TOGGLE_KEY = "Gamepad_DPad_Up"
 
 local MENU_KEYS = {
-    { "Gamepad_DPad_Up", "up" },
+    { "Gamepad_DPad_Up", "climb" },
     { "Gamepad_DPad_Down", "down" },
     { "Gamepad_DPad_Left", "left" },
     { "Gamepad_DPad_Right", "right" },
-    { "Gamepad_FaceButton_Bottom", "right" },
+    { "Gamepad_FaceButton_Bottom", "confirm" },
     { "Gamepad_FaceButton_Right", "menu" },
-    { "Gamepad_LeftShoulder", "page_previous" },
-    { "Gamepad_RightShoulder", "page_next" },
 }
 local STICKS = { "Gamepad_LeftX", "Gamepad_LeftY", "Gamepad_RightX", "Gamepad_RightY" }
 local MOUSE = { "MouseX", "MouseY" }
@@ -141,14 +141,21 @@ end
 local function release()
     local record = frozen
     frozen = nil
-    if record and Unreal.usable(record.pawn) and Unreal.usable(record.controller) then
+    if not (record and Unreal.usable(record.controller)) then
+        return
+    end
+    if record.controller_held then
+        Unreal.call(record.controller, "EnableInput", record.controller)
+    end
+    if Unreal.usable(record.pawn) then
         Unreal.call(record.pawn, "EnableInput", record.controller)
     end
 end
 
--- Keeps the character from acting on the buttons that drive the menu while it is open, and
--- gives the controls back as soon as it closes. Only the character's input is switched off,
--- never the controller's own, so the game's pause menu still opens.
+-- Keeps the game from acting on the buttons that drive the menu while it is open, and gives
+-- the controls back as soon as it closes. The character's input alone was not enough: LB
+-- still called the Pal, a binding the game keeps on the player controller, so the
+-- controller's own input is switched off too. The buttons are still read for the menu.
 function Pad.hold(menu_open)
     if not menu_open then
         release()
@@ -164,10 +171,14 @@ function Pad.hold(menu_open)
         return
     end
     release()
-    if Unreal.try(pawn, "DisableInput", controller) then
-        frozen = { pawn = pawn, controller = controller, id = id }
-    else
+    local pawn_held = Unreal.try(pawn, "DisableInput", controller)
+    local controller_held = Unreal.try(controller, "DisableInput", controller)
+    frozen = { pawn = pawn, controller = controller, id = id, controller_held = controller_held }
+    if not pawn_held then
         Journal.note("pad", "hold", "the character could not be held while the menu is open (DisableInput failed)")
+    end
+    if not controller_held then
+        Journal.note("pad", "hold_controller", "the player controller could not be held while the menu is open (DisableInput failed)")
     end
 end
 

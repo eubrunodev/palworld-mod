@@ -408,6 +408,8 @@ function FakeGame.install(options)
         Pawn = pawn,
         GetControlRotation = function() return { Pitch = world.pitch, Yaw = world.yaw, Roll = 0.0 } end,
         SetControlRotation = function(_, rotation) world.yaw = rotation.Yaw end,
+        DisableInput = function() world.controller_input_disabled = true end,
+        EnableInput = function() world.controller_input_disabled = false end,
     })
     if options.pad ~= false then
         local function key_name(key)
