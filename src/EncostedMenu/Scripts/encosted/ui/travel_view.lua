@@ -7,7 +7,7 @@ local TravelView = {}
 local CARD_WIDTH, CARD_HEIGHT, CARD_TOP, CARD_EDGE = 560.0, 92.0, 40.0, 2.0
 local PORTRAIT = 62.0
 local TEXT_HEIGHT = 27.0
-local HINT = "Insert opens Encosted Menu"
+local HINT = "Mouse button 4 opens Encosted Menu"
 
 local function middle(center_y, size, s)
     return center_y - TEXT_HEIGHT * size * s / 2.0

@@ -124,6 +124,8 @@ Plus a matchup card that tells you which of your Pals to send out against the on
 | 🏹 | Auto hunt: walks to nearby wild Pals along the game's own paths, around walls, water and ledges, orders your partner to attack, skips Alphas and much stronger Pals, stops on low health | Simulated, game calls untested in game |
 | 🔮 | Capture weakened: throws your own spheres at a weakened wild Pal through the game's throw button | Simulated, throw button untested in game |
 | 🥾 | Step over ledges: you and the Pal you ride walk over small steps instead of stopping at them, up to a height you pick | Simulated, untested in game |
+| 🥚 | Breeding: lists the Pals your Palbox, party and bases can make, new ones first, and with one button moves the two parents to a breeding farm, assigns them and adds a Cake from your bag | Simulated, game calls untested in game |
+| 🔨 | Work without holding: one press of the work button keeps your character crafting or building, through the game's own toggle option | Simulated, untested in game |
 | 🕳️ | Dungeons: the ones open now with their level, filtered by yours, as autopilot destinations, on the minimap and as pins on the game map | Simulated, game calls untested in game |
 | 🔔 | Alerts: rare Pal nearby, base under attack, worker needs care, egg ready, as notices on screen | Simulated, game calls untested in game |
 | 🕓 | Pickup, auto run, map markers, base tools | Planned, shown as SOON in the menu |
@@ -167,11 +169,18 @@ Plus a matchup card that tells you which of your Pals to send out against the on
   **Battle > Enemy** to "Pal I aim at" if that is too often.
 - The minimap is a cut of the game's own world map texture, `T_WorldMap`, placed with the world bounds from
   the game data. UE4SS's `LoadAsset` is synchronous, and calling it while the HUD draws inside a world froze
-  the game, so the mod never loads while drawing. An icon the game has not loaded is loaded through
-  `ExecuteInGameThread`, which UE4SS runs at the engine tick outside the draw, one icon at a time with a pause
-  after each. The first five loads are named in `UE4SS.log` before they start, so a load that hangs is named there.
+  the game, so the mod never loads while drawing, and since 2026-12-01 it does not look a texture up while
+  drawing either. The draw only asks for a texture. It is found or loaded through `ExecuteInGameThread`, which
+  UE4SS runs at the engine tick outside the draw: the ones already in memory arrive together, and one that has
+  to be read from disk is followed by a pause. The first five loads are named in `UE4SS.log` before they start,
+  so a load that hangs is named there.
+  The game collects an icon nobody references within seconds, and its memory can go to another object while
+  the mod still holds the old handle, which UE4SS keeps reporting as valid. Drawing such a handle crashed the
+  render thread (a null read in `RenderThread 0`, twice, once right as the menu opened in flight). So before
+  every draw a kept texture must still carry its own name and have none of the flags of an object that is
+  loading or being collected; otherwise it is looked up again, or the portrait waits.
   The map texture is not loaded by the mod: it is drawn once the game has loaded it for its own UI, and looked
-  up again every 15 seconds. Until then the minimap shows a plain grid with the same markers, portraits show
+  up again after 15 seconds, then 30, up to every 5 minutes. Until then the minimap shows a plain grid with the same markers, portraits show
   their fallback, and `UE4SS.log` says so. The texture is the whole map, so
   places you have not explored yet show without the fog the game's own map puts over them.
 - **Map & Radar > Move minimap** closes the menu and makes the minimap follow your mouse. It reads how far the
@@ -214,6 +223,29 @@ Plus a matchup card that tells you which of your Pals to send out against the on
   never turns the camera. Sending that event needs a UE4SS build that can broadcast delegates. None of this
   has run in the real game yet: if the event cannot be sent, or three throws in a row leave your sphere count
   unchanged, a notice says so and capture pauses.
+- **Settings > Language** switches the menu and the notices between Portuguese (the default) and English.
+  The mod is written in English and translated where it draws (`ui/locale.lua`, words in `ui/locale_pt.lua`),
+  so `UE4SS.log` stays in English. Pal and place names come from the game data in English and are not
+  translated. A base nobody named shows as "Base 1" instead of the game's internal placeholder name.
+- **Breeding** reads, only while that page is open, the game's own breeding tables and every Pal you own:
+  Palbox, party and base workers. It lists the Pals they can make, the ones you do not have first, with the
+  two parents for each: one in the Palbox is preferred, then the strongest. **Breed** takes the chosen pair
+  to a breeding farm at one of your bases (one with a Cake first), moves them from the Palbox or your party
+  into that base, assigns them to the farm, sends any other Pals in that farm back to normal work, and fills
+  the farm with Cake from your bag. The egg appears next to the farm as usual; collecting and hatching it is
+  still yours. It all goes through the game's own server requests, the same ones its menus send, and each
+  request is only sent when the game function has exactly the parameters the mod expects (read from the
+  game's reflection data), otherwise `UE4SS.log` says why it was not. The game may refuse to move a Pal into
+  a base from far away; the notice then says to stand at that base's Palbox and press again. Which Pal a pair
+  makes follows the game's table: same species, the game's special pairs (some need a given gender), else
+  the nearest breeding rank. How the game breaks a tie between two equally near Pals is a guess. None of
+  this has run in the real game yet.
+- **Automation > Work without holding** is off by default. It switches on `bIsToggleInteract`, the game's own
+  control option that turns the work button (F) from hold into a toggle: press once at a bench and the
+  character keeps working, press again or walk away to stop. The value is changed in the game's memory only,
+  checked every 2 seconds, and put back when you switch the option off. If you had already turned the toggle
+  on in the game's options, it stays on. Not run in the real game yet: UE4SS.log gets a `work:` line saying
+  whether the option was found and whether the game confirms it.
 - **Automation > Step over ledges** is on by default. It raises `MaxStepHeight`, the engine setting for the
   tallest ledge a character walks over without a jump, on your own character and on the Pal you are riding.
   **Step height** goes from 50 to 100 cm and starts at 70. A value the game already has above your choice is
@@ -238,7 +270,9 @@ Plus a matchup card that tells you which of your Pals to send out against the on
 - Alerts only read the game. Rare Pals are the wild Pals the game has loaded around you, within
   **Alerts > Rare Pal range**: Lucky Pals by the game's own rare flag, Alphas and Predators by their character
   code. Bases, workers and eggs are read from all your bases wherever you are, as up to date as the game keeps
-  them while you are away. A base is under attack when a raid is heading for it or enemies are inside it;
+  them while you are away. The workers of one base are read every 4 seconds, in turn. An incubator is known
+  from the moment the game creates it, and the egg notice does not say which base it is in: asking a
+  dismantled incubator anything closed the game (see "Keeping the game smooth"). A base is under attack when a raid is heading for it or enemies are inside it;
   merchants and other visitors do not count. A worker needs care when it has fainted, is hurt, sick, hungry or
   starving, or has less than half its sanity. Each problem is announced once, and again only after it has been
   gone for a while. Up to three notices show at a time, and they wait while the menu is open. None of these
@@ -286,10 +320,10 @@ dungeon list, your level and the map pins could be reached, such as `dungeon lis
 
 | Key | Action |
 | :-: | --- |
-| <kbd>Insert</kbd> | Open and close the menu |
+| Mouse button 4, or <kbd>Insert</kbd> | Open and close the menu |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Select a row |
 | <kbd>←</kbd> <kbd>→</kbd> | Change the selected row, pick a destination, run an action |
-| <kbd>PgUp</kbd> <kbd>PgDn</kbd> | Switch page |
+| Mouse wheel, or <kbd>PgUp</kbd> <kbd>PgDn</kbd> | Switch page |
 | <kbd>F8</kbd> | Start and stop autopilot |
 | <kbd>F9</kbd> | Start and stop auto hunt |
 | <kbd>F10</kbd> | Stop everything |
@@ -305,7 +339,7 @@ With a controller, including the touch controller of Steam Link:
 | B | Close the menu |
 
 The shoulder buttons are not used: LB also calls your Pal in the game. While the menu is closed, a small
-**MENU** plate in the top left corner shows which button opens it: the Insert key, or a D-pad with its up arm
+**MENU** plate in the top left corner shows which button opens it: mouse button 4, or a D-pad with its up arm
 lit once you use a controller. **Settings > Menu button on screen** hides it. While the menu is open the
 game ignores the character's input and the player controller's own, so the buttons that drive the menu do
 not also jump or attack; autopilot keeps running. Switching off the character's input alone did not stop LB
@@ -313,7 +347,7 @@ from calling the Pal in the game. The controller buttons are read through the ga
 which worked in a world; if they cannot be read, `UE4SS.log` says so and the keyboard keys still work.
 
 To put the minimap somewhere else, open **Map & Radar > Move minimap**. The menu closes and the minimap
-follows the mouse. The arrow keys nudge it, <kbd>Insert</kbd> places it and <kbd>F10</kbd> puts it back where
+follows the mouse. The arrow keys nudge it, mouse button 4 or <kbd>Insert</kbd> places it and <kbd>F10</kbd> puts it back where
 it was. The spot is saved with your other options.
 
 ## How it is built
@@ -336,6 +370,40 @@ function closes the game with no Lua error (`0xc0000409` in `UE4SS.dll`). `PalUt
 returns 534 bytes and did exactly that on entering a world. The guarded calls measure each function once by
 reflection and skip the ones that do not fit, with a line in `UE4SS.log`. Reading a property, even a large
 struct, does not use that buffer, so the world settings are read from `PalOptionSubsystem.OptionWorldSettings`.
+
+### Keeping the game smooth
+
+The mod runs inside the game's HUD draw, on the game's main thread, so whatever it does there is time the
+game is stopped. On 2026-12-01, in a four hour session, `UE4SS.log` showed the mod taking 1.6 ms of every frame
+on average, and stopping the game for 50 ms or more in every 30 second window, for 100 ms or more in a third
+of them. Four habits caused that, and none of them is allowed in `game/` any more:
+
+| Habit | What it cost | What is done instead |
+|---|---|---|
+| Reading everything again on a timer | The fast travel reader walked every map location every 3 seconds, about 50 ms each time | Each part has its own pace. Long reads are chores (`game/chores.lua`): cut into steps, a few steps a frame, 0.8 ms a frame for all of them together |
+| Searching objects by class (`FindAllOf`, `FindFirstOf`, `UEHelpers:GetPlayerController`) | Each search walks every object in the game, about 50 ms. Incubators were searched for every 20 seconds | The controller comes from the HUD being drawn (`PlayerOwner`). Incubators are announced by the game as it creates them (`NotifyOnNewObject`). A subsystem is searched for once (`Unreal.first_of`). The searches left are last resorts and run once a minute or less |
+| Each feature listing the Pals around on its own | The battle card, auto hunt and the rare Pal alert each listed every character and asked each one where it is, several times a second | One roster a second for all three (`Pals.roster`), built as a chore |
+| Looking textures up from the draw | The draw stalled about 50 ms whenever an icon the game had dropped came back, 527 times in that session | Textures are found and loaded between frames only |
+
+Opening the menu on foot also planned up to seven walks over the terrain at once, 100 to 350 ms. The route in
+the menu is now planned a few hundred terrain cells a frame and shows "Working out the route" meanwhile. A
+trip you start still plans at once.
+
+The dungeon list (over 150 open dungeons in a normal world) is read in passes: at most 6 dungeons in full per
+pass, so a new world is learned over about 15 seconds, and the boss state of the ones near you every pass.
+
+None of this has run in the real game yet. `UE4SS.log` gets a `perf:` line every 30 seconds with the time per
+frame by part, the worst frame, and the time spent on textures between frames, which is how the numbers above
+were measured and how the next ones will be.
+
+Two rules keep it from closing the game:
+
+- Never call a function on a game object kept from an earlier frame without checking it first. An object the
+  game destroyed stays "valid" for UE4SS, and its memory is soon given to another object. A kept texture must
+  still carry its name (`canvas.lua`), a kept character must still be a character (`Pals.still_character`).
+- Never call a function on a map object model (an incubator, a chest) kept from an earlier frame at all, only
+  read its properties. `GetTransform` on an incubator that had just been dismantled stopped the game with
+  "MapObjectModel is unregistered or destroyed", a fatal error no Lua `pcall` can catch.
 
 ```
 src/EncostedMenu/            the mod, copied as is into the game

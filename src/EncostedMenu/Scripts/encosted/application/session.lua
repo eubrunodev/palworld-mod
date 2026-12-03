@@ -8,6 +8,7 @@ local Alerts = require("encosted.application.alerts")
 local Hunting = require("encosted.application.hunting")
 local MapPanel = require("encosted.application.map_panel")
 local Menu = require("encosted.application.menu")
+local Nursery = require("encosted.application.nursery")
 
 local Session = {}
 Session.__index = Session
@@ -52,6 +53,7 @@ function Session.new(deps)
     self.spawns = deps.spawns
     self.dungeons = deps.dungeons
     self.save = deps.save or function() end
+    self.route_cells = deps.route_cells
     self.now = 0.0
     self.speed = 0.0
     self.revision = 0
@@ -68,6 +70,11 @@ function Session.new(deps)
         notify = function(text, seconds) self:notify(text, seconds) end,
     })
     self.alerts = Alerts.new({ settings = self.settings, paldex = self.paldex })
+    self.nursery = Nursery.new({
+        settings = self.settings,
+        paldex = self.paldex,
+        notify = function(text, seconds) self:notify(text, seconds) end,
+    })
     self.menu = Menu.new({
         settings = self.settings,
         catalog = self.catalog,
@@ -81,6 +88,8 @@ function Session.new(deps)
         hunting = function() return self.hunting:active() end,
         toggle_hunt = function() self:toggle_hunt() end,
         move_minimap = function() self:move_minimap() end,
+        nursery = self.nursery,
+        breed = function() self:breed() end,
         changed = function() self:persist() end,
     })
     return self
@@ -257,18 +266,83 @@ function Session:waypoints(sample, target)
     return path and path.points or nil
 end
 
-function Session:plan(sample, target)
+function Session:plan_key(sample, target)
     local cell = self.terrain and self.terrain:index_of(sample.x, sample.y)
         or (math.floor(sample.x / PLAN_GRID) .. ":" .. math.floor(sample.y / PLAN_GRID))
-    local key = table.concat({
+    return table.concat({
         tostring(target.id), tostring(cell), tostring(self.revision), tostring(self.network_version),
         tostring(self:wants_teleports()), tostring(self:uses_terrain()),
     }, "|")
+end
+
+function Session:plan(sample, target)
+    local key = self:plan_key(sample, target)
     if self.planned_key ~= key then
         self.planned = Route.plan(self.teleports, sample, target, self:wants_teleports(), self:measure())
         self.planned_key = key
     end
     return self.planned
+end
+
+local function straight(from, to)
+    local distance = Geometry.distance(from.x, from.y, to.x, to.y)
+    return distance, distance
+end
+
+-- Starts one measurement of a walk and returns the function that carries it on: it opens at
+-- most `cells` terrain cells a call and returns true, the effort and the length when done.
+function Session:measure_in_steps(cells)
+    local terrain = self:uses_terrain() and self.terrain or nil
+    return function(from, to)
+        local step = terrain and terrain:path_in_steps(from, to, cells)
+        return function()
+            if not step then
+                return true, straight(from, to)
+            end
+            local done, path = step()
+            if not done then
+                return false
+            end
+            if path then
+                return true, path.effort, path.length
+            end
+            return true, straight(from, to)
+        end
+    end
+end
+
+-- The route the menu shows. On foot it compares up to seven walks planned over the terrain,
+-- which took 100 to 350 ms and froze the game as the menu opened. With `route_cells` set, it
+-- is planned a little on each frame the menu asks for it, and nil is returned until it is
+-- ready. A trip that starts (F8) still plans at once: it needs the answer to set off.
+function Session:route_preview(sample, target)
+    if not self.route_cells then
+        return self:plan(sample, target)
+    end
+    local key = self:plan_key(sample, target)
+    if self.planned_key == key then
+        self.planning = nil
+        return self.planned
+    end
+    local planning = self.planning
+    if not planning or planning.key ~= key then
+        planning = {
+            key = key,
+            step = Route.planner(self.teleports, sample, target, self:wants_teleports(), self:measure_in_steps(self.route_cells)),
+        }
+        self.planning = planning
+    end
+    -- The menu asks several times a frame. One step a frame is enough.
+    if planning.stepped_at == self.now then
+        return nil
+    end
+    planning.stepped_at = self.now
+    local plan = planning.step()
+    if not plan then
+        return nil
+    end
+    self.planned, self.planned_key, self.planning = plan, key, nil
+    return plan
 end
 
 function Session:travelling()
@@ -344,10 +418,12 @@ function Session:context()
         destination = destination,
         active = self:travelling(),
         matchup = self.advice,
-        plan = sample and destination and self:plan(sample, destination) or nil,
+        plan = sample and destination and self:route_preview(sample, destination) or nil,
+        planning = self.planning ~= nil,
         statues = #self.teleports.points,
         statues_unlocked = self.teleports:known() and self.teleports:unlocked_count() or nil,
         stride = self.stride,
+        work = self.work,
     }
 end
 
@@ -464,6 +540,16 @@ function Session:step_height()
     return self.settings:get("move.step_height")
 end
 
+-- True while the game's work button should be a toggle instead of a hold.
+function Session:hands_free()
+    return self.settings:get("work.toggle") == true
+end
+
+-- "on" or "failed", as reported by the game side, or nil while the option is off.
+function Session:observe_work(status)
+    self.work = status
+end
+
 function Session:watch_stride(stride, now)
     self.stride = stride
     if not (stride and stride.status == "failed") then
@@ -562,6 +648,22 @@ function Session:travel(sample, command)
     }
 end
 
+function Session:breeding_page_open()
+    return self.menu:is_open() and self.menu:page().id == "breeding"
+end
+
+function Session:breeding_request()
+    return self.nursery:request(self:breeding_page_open())
+end
+
+function Session:observe_breeding(report)
+    self.nursery:observe(report)
+end
+
+function Session:breed()
+    self.breed_command = self.nursery:start() or self.breed_command
+end
+
 function Session:lookout_request()
     return self.alerts:request()
 end
@@ -608,6 +710,9 @@ function Session:frame(sample, now, scout, network, field, stride, report)
     local matchup = self:advise(scout, now)
     local menu_open = self.menu:is_open()
     self.alerts:frame(report, sample, now, menu_open)
+    self.nursery:frame()
+    local breed = self.breed_command
+    self.breed_command = nil
     return {
         alerts = self.alerts:view(),
         command = command or hunt_command,
@@ -623,6 +728,7 @@ function Session:frame(sample, now, scout, network, field, stride, report)
         hint = not menu_open and self.settings:get("hud.hint") and self.first_seen ~= nil
             and now - self.first_seen < HINT_SECONDS,
         launcher = not menu_open and self.settings:get("hud.menu_button") and { device = self.device } or nil,
+        breed = breed,
     }
 end
 

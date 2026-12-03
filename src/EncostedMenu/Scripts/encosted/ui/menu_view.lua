@@ -1,5 +1,6 @@
 local Theme = require("encosted.ui.theme")
 local Text = require("encosted.ui.text")
+local Locale = require("encosted.ui.locale")
 
 local MenuView = {}
 
@@ -13,14 +14,15 @@ local TEXT_HEIGHT = 27.0
 local LORE_LINES = 4
 local COMING_SOON = "Coming soon"
 -- The buttons shown follow the device last used: keyboard, or a controller.
--- A controller has no page keys: up from the first row reaches the page names, so the page
--- names get arrows instead of keycaps.
+-- The page names get arrows instead of keycaps: the mouse wheel turns the page, and a
+-- controller reaches the page names with up from the first row. PgUp, PgDn and Insert
+-- still work, they are just not shown.
 local KEYS = {
-    keys = { { "Up/Down", "Select" }, { "Left/Right", "Change" }, { "PgUp/PgDn", "Tabs" }, { "Ins", "Close" } },
+    keys = { { "Up/Down", "Select" }, { "Left/Right", "Change" }, { "Wheel", "Tabs" }, { "Mouse 4", "Close" } },
     pad = { { "D-pad", "Move" }, { "A", "Change" }, { "Up", "Tabs" }, { "B", "Close" } },
 }
 local CAPS = {
-    keys = { previous = "PgUp", next = "PgDn", close = "Ins", launch = "F8" },
+    keys = { close = "Mouse 4", launch = "F8" },
     pad = { close = "B", launch = "A" },
 }
 local EDGE_ARROW = 20.0
@@ -32,6 +34,7 @@ local GLYPHS = {
     autopilot = { { 12, 3, 14, 10, 21, 12, 14, 14, 12, 21, 10, 14, 3, 12, 10, 10, 12, 3 } },
     battle = { { 5, 5, 17, 17 }, { 19, 5, 7, 17 }, { 14, 20, 20, 14 }, { 4, 14, 10, 20 } },
     automation = { { 4, 11, 4, 8, 20, 8 }, { 17, 5, 20, 8, 17, 11 }, { 20, 13, 20, 16, 4, 16 }, { 7, 13, 4, 16, 7, 19 } },
+    breeding = { { 12, 3, 16, 6, 18, 11, 18, 15, 15, 19, 12, 20, 9, 19, 6, 15, 6, 11, 8, 6, 12, 3 }, { 9, 13, 12, 11, 15, 13 } },
     map = { { 3, 6, 9, 4, 15, 6, 21, 4, 21, 18, 15, 20, 9, 18, 3, 20, 3, 6 }, { 9, 4, 9, 18 }, { 15, 6, 15, 20 } },
     alerts = { { 4, 18, 6, 15, 6, 10, 9, 5, 15, 5, 18, 10, 18, 15, 20, 18, 4, 18 }, { 10, 20.5, 14, 20.5 } },
     base = { { 4, 21, 4, 7, 7, 7, 7, 9, 10, 9, 10, 7, 14, 7, 14, 9, 17, 9, 17, 7, 20, 7, 20, 21, 4, 21 }, { 10, 21, 10, 16, 14, 16, 14, 21 } },
@@ -255,7 +258,7 @@ end
 local function draw_heading(p, text, x, y, width, height)
     local u = p.u
     local center_y = y + height * 0.62
-    local label = text:upper()
+    local label = Locale.upper(Locale.text(text))
     diamond(p, x + 4.0 * u, center_y, 4.5 * u, Theme.gold)
     write(p, label, x + 16.0 * u, middle(p, center_y, 0.52), 0.52, Theme.gold)
     local after = x + 16.0 * u + width_of(p, label, 0.52) + 12.0 * u
@@ -355,7 +358,7 @@ local function draw_row(p, item, x, y, width, height)
     local ink = focus and Theme.ink or Theme.text
     local right = x + width - 16.0 * u
     local label_x = x + 34.0 * u
-    if item.kind == "destination" then
+    if item.kind == "destination" or item.kind == "pal" then
         if item.marked then
             diamond(p, x + 8.0 * u, center_y, 4.0 * u, Theme.gold)
         end
@@ -368,7 +371,7 @@ local function draw_row(p, item, x, y, width, height)
     local used = draw_value(p, item, right, center_y, focus, width * 0.55)
     local seal = item.kind == "destination" and item.warning ~= nil
     local room = right - used - 20.0 * u - label_x - (seal and 28.0 * u or 0.0)
-    local label = fit(p, item.kind == "destination" and (item.name or item.label) or item.label, room, 0.78)
+    local label = fit(p, (item.kind == "destination" or item.kind == "pal") and (item.name or item.label) or item.label, room, 0.78)
     write(p, label, label_x, middle(p, center_y, 0.78), 0.78, ink)
     if seal then
         local seal_x = label_x + width_of(p, label, 0.78) + 16.0 * u
@@ -518,7 +521,7 @@ local function draw_destination(p, view, x, y, width, limit)
     local cursor = medal_y + size + 28.0 * u
     centered(p, fit(p, destination.name, width - 40.0 * u, 1.0), center_x, cursor, 1.0, Theme.text)
     cursor = cursor + 34.0 * u
-    centered(p, (destination.category_label or ""):upper(), center_x, cursor, 0.52, ring)
+    centered(p, Locale.upper(Locale.text(destination.category_label or "")), center_x, cursor, 0.52, ring)
     cursor = cursor + 30.0 * u
     local route = view.route
     if not route then
@@ -576,7 +579,7 @@ local function draw_codex(p, view, x, y, width, height)
     diamond(p, x + width / 2.0, y, 5.0 * u, Theme.gold)
     diamond(p, x + width / 2.0, y + height, 5.0 * u, Theme.gold)
     local lore_top = draw_lore(p, view, x + 18.0 * u, y + height - 18.0 * u, width - 36.0 * u)
-    if view.page_id == "autopilot" and view.destination then
+    if (view.page_id == "autopilot" or view.page_id == "breeding") and view.destination then
         draw_destination(p, view, x, y, width, lore_top)
     else
         draw_emblem(p, view, x, y, width)
@@ -590,7 +593,7 @@ local function draw_footer(p, view, x, y, width)
     local cursor = x + width - SIDE * u
     local keys = KEYS[view.device] or KEYS.keys
     for index = #keys, 1, -1 do
-        local key, label = keys[index][1], keys[index][2]:upper()
+        local key, label = keys[index][1], Locale.upper(Locale.text(keys[index][2]))
         cursor = cursor - width_of(p, label, 0.5)
         write(p, label, cursor, middle(p, center_y, 0.5), 0.5, Theme.muted)
         cursor = cursor - 8.0 * u - keycap_width(p, key, 0.55)

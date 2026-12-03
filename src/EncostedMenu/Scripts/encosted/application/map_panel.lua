@@ -6,6 +6,11 @@ local MapPanel = {}
 MapPanel.__index = MapPanel
 
 local PLACED, PUT_BACK = "Minimap placed", "Minimap put back"
+-- The markers are worked out from every destination, a few hundred of them, and that used to
+-- happen on every frame. They are kept until the player has moved a marker's worth of the
+-- map (a third of a pixel on the largest minimap), the list or the target changes, or
+-- MARKER_LIFE seconds pass.
+local MARKER_STEPS, MARKER_LIFE = 500.0, 0.5
 local NUDGES = {
     up = { 0, -1 },
     down = { 0, 1 },
@@ -83,6 +88,23 @@ function MapPanel:follow(sample)
     self.look_yaw, self.look_pitch = yaw, pitch
 end
 
+function MapPanel:markers(sample, entries, target, range)
+    local now, step = sample.now, range / MARKER_STEPS
+    local cell_x, cell_y = math.floor(sample.x / step), math.floor(sample.y / step)
+    local kept = self.kept
+    if now and kept and kept.entries == entries and kept.count == #entries and kept.target == target
+        and kept.range == range and kept.cell_x == cell_x and kept.cell_y == cell_y
+        and now >= kept.at and now - kept.at < MARKER_LIFE then
+        return kept.markers
+    end
+    local markers = Minimap.markers(entries, sample.x, sample.y, range, target)
+    self.kept = {
+        entries = entries, count = #entries, target = target, range = range,
+        cell_x = cell_x, cell_y = cell_y, at = now, markers = markers,
+    }
+    return markers
+end
+
 function MapPanel:view(sample, entries, target)
     local settings = self.settings
     if not (sample and settings:get("hud.minimap")) then
@@ -96,7 +118,7 @@ function MapPanel:view(sample, entries, target)
         y = settings:get("minimap.y"),
         size = Minimap.size(settings:get("minimap.size")),
         window = Minimap.window(sample.x, sample.y, range),
-        markers = Minimap.markers(entries, sample.x, sample.y, range, target),
+        markers = self:markers(sample, entries, target, range),
         heading = sample.yaw,
         coordinates = string.format("%d, %d", math.floor(map_x + 0.5), math.floor(map_y + 0.5)),
         range_text = Format.distance(meters),

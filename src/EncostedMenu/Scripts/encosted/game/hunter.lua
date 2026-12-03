@@ -123,13 +123,18 @@ local function entry_of(actor, pawn, context, now)
     return entry
 end
 
+-- The characters around come from the roster the battle card and the alerts also use, with
+-- where each stood when it was listed. Only the ones within reach are read here.
 local function census(controller, pawn, origin, reach, now)
-    local listed, readable = Pals.monsters(controller, now)
-    note("prey", readable and "wild Pals readable" or "wild Pals not readable")
+    local around = Pals.roster(controller, now)
+    if not around then
+        return nil
+    end
+    note("prey", around.readable and "wild Pals readable" or "wild Pals not readable")
     local prey, actors = {}, {}
-    for _, actor in ipairs(listed) do
-        local location = usable(actor) and location_of(actor)
-        if location and distance_between(origin, location) <= reach then
+    for _, listed in ipairs(around.list) do
+        local actor = listed.actor
+        if distance_between(origin, listed) <= reach and Pals.still_character(actor) then
             local entry = entry_of(actor, pawn, controller, now)
             if entry then
                 prey[#prey + 1] = entry
@@ -290,9 +295,13 @@ local function scan(now, request)
             state.footing, state.wet, state.swimming, state.falling = nil, nil, nil, nil
         end
     else
+        local prey, actors
         if due(state.census_at, now, CENSUS_INTERVAL) then
+            prey, actors = census(controller, pawn, origin, request.reach, now)
+        end
+        if prey then
             state.census_at = now
-            state.prey, state.actors = census(controller, pawn, origin, request.reach, now)
+            state.prey, state.actors = prey, actors
             for key in pairs(state.routes) do
                 if not state.actors[key] then
                     state.routes[key] = nil
@@ -364,7 +373,7 @@ end
 local function order(controller, key, now)
     local actor = state.actors[key]
     local holder = Pals.holder(controller, now)
-    if not (usable(actor) and holder) then
+    if not (Pals.still_character(actor) and holder) then
         return
     end
     local function ordered()

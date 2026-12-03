@@ -77,6 +77,43 @@ function Tests.a_small_function_is_called_with_its_arguments()
     Expect.equal(value, 13)
 end
 
+function Tests.a_server_request_is_sent_only_with_the_expected_parameters()
+    local sent = 0
+    local move = ufunction({
+        property("StructProperty", "BaseCampId", 0, struct("Guid", { property("IntProperty", "A", 0) })),
+        property("IntProperty", "SlotIndex", 16),
+    }, function() sent = sent + 1 end)
+    local object = { Move = move }
+    Expect.truthy(Unreal.request(object, "Move", { "BaseCampId", "SlotIndex" }, {}, 3))
+    Expect.equal(sent, 1)
+    local ok, problem = Unreal.request(object, "Move", { "BaseCampId", "SlotId" }, {}, 3)
+    Expect.falsy(ok)
+    Expect.contains(problem, "other parameters")
+    Expect.equal(sent, 1)
+    local renamed = ufunction({ property("IntProperty", "Other", 0) }, function() sent = sent + 1 end)
+    Expect.falsy(Unreal.request({ Move = renamed }, "Move", { "BaseCampId", "SlotIndex" }))
+    Expect.equal(sent, 1)
+    Expect.contains(notes(), "Move not sent, its parameters are Other instead of BaseCampId, SlotIndex")
+    Expect.falsy(Unreal.request({}, "Move", {}))
+end
+
+function Tests.a_base_nobody_named_gets_a_readable_name()
+    local placeholder = "新規生成拠点テンプレート名"
+    Expect.equal(Unreal.base_name(placeholder .. "0(仮)"), "Base 1")
+    Expect.equal(Unreal.base_name(placeholder .. "2(仮)"), "Base 3")
+    Expect.equal(Unreal.base_name({ ToString = function() return "Farmhouse" end }), "Farmhouse")
+    Expect.equal(Unreal.base_name(""), nil)
+end
+
+function Tests.guids_read_from_the_game_become_plain_tables()
+    local value = { A = 1, B = -2, C = 3, D = 4 }
+    local copy = Unreal.guid({ get = function() return value end })
+    Expect.equal(copy.B, -2)
+    Expect.equal(Unreal.guid_key(copy), "1:-2:3:4")
+    Expect.equal(Unreal.guid({ A = 1 }), nil)
+    Expect.equal(Unreal.guid_key(nil), nil)
+end
+
 function Tests.a_function_too_large_for_the_ue4ss_buffer_is_never_called()
     notes()
     local settings = struct("PalOptionWorldSettings", {
@@ -175,20 +212,71 @@ function Tests.the_controller_is_found_once_and_kept()
     Expect.equal(clock.searches, 1)
 end
 
-function Tests.a_controller_that_goes_away_is_searched_for_again_once_a_second()
+function Tests.a_controller_that_goes_away_is_searched_for_again_every_five_seconds()
     local pawn = { IsValid = function() return true end }
     local first, second = controller_with(pawn), controller_with(pawn)
     local current = first
     local module, clock, restore = fresh_unreal(function() return current.object end)
     Expect.equal(module.controller(), first.object)
     first.valid, current = false, second
-    clock.now = clock.now + 0.5
+    clock.now = clock.now + 4.0
     Expect.equal(module.controller(), nil)
     Expect.equal(clock.searches, 1)
-    clock.now = clock.now + 0.6
+    clock.now = clock.now + 1.1
     Expect.equal(module.controller(), second.object)
     restore()
     Expect.equal(clock.searches, 2)
+end
+
+function Tests.the_hud_names_the_controller_so_nothing_is_searched()
+    local pawn = { IsValid = function() return true end }
+    local owner = controller_with(pawn)
+    local module, clock, restore = fresh_unreal(function() error("searched for the controller") end)
+    local hud = { IsValid = function() return true end, PlayerOwner = owner.object }
+    for _ = 1, 20 do
+        module.attach(hud)
+        Expect.equal(module.controller(), owner.object)
+        Expect.equal(module.pawn_of(module.controller()), pawn)
+        module.detach()
+        clock.now = clock.now + 0.1
+    end
+    restore()
+    Expect.equal(clock.searches, nil)
+end
+
+function Tests.a_controller_waiting_for_its_character_costs_no_search_with_a_hud()
+    local owner = controller_with(nil)
+    local module, clock, restore = fresh_unreal(function() error("searched for the controller") end)
+    local hud = { IsValid = function() return true end, PlayerOwner = owner.object }
+    for _ = 1, 100 do
+        module.attach(hud)
+        Expect.equal(module.controller(), owner.object)
+        Expect.equal(module.pawn_of(module.controller()), nil)
+        module.detach()
+        clock.now = clock.now + 0.1
+    end
+    restore()
+    Expect.equal(clock.searches, nil)
+end
+
+function Tests.a_class_with_one_object_is_searched_once_and_a_missing_one_rarely()
+    local saved = FindFirstOf
+    local searches = {}
+    local subsystem = { IsValid = function() return true end }
+    FindFirstOf = function(class)
+        searches[class] = (searches[class] or 0) + 1
+        return class == "There" and subsystem or nil
+    end
+    local module, clock, restore = fresh_unreal(function() return nil end)
+    for _ = 1, 100 do
+        Expect.equal(module.first_of("There", clock.now), subsystem)
+        Expect.equal(module.first_of("Missing", clock.now), nil)
+        clock.now = clock.now + 1.0
+    end
+    restore()
+    FindFirstOf = saved
+    Expect.equal(searches.There, 1)
+    Expect.equal(searches.Missing, 2)
 end
 
 function Tests.a_controller_without_a_character_is_kept_while_searching_slowly()

@@ -2,7 +2,24 @@ local Unreal = require("encosted.game.unreal")
 
 local Player = {}
 
-local call, controller, pawn_of, mount_of = Unreal.call, Unreal.controller, Unreal.pawn_of, Unreal.mount_of
+local call, controller, pawn_of = Unreal.call, Unreal.controller, Unreal.pawn_of
+
+-- What the character rides changes a few times an hour, and asking costs a game call, so the
+-- answer is kept for MOUNT_LIFE seconds. The kept mount is checked again before it is used.
+local MOUNT_LIFE = 0.25
+local ridden = { at = nil, pawn = nil, mount = nil }
+
+local function mount_of(pawn)
+    local now = os.clock()
+    if ridden.pawn ~= pawn or not ridden.at or now < ridden.at or now - ridden.at >= MOUNT_LIFE then
+        ridden.pawn, ridden.at, ridden.mount = pawn, now, Unreal.mount_of(pawn)
+    end
+    local mount = ridden.mount
+    if mount and not Unreal.usable(mount) then
+        ridden.mount, mount = nil, nil
+    end
+    return mount
+end
 
 function Player.sample(now)
     local player_controller = controller()

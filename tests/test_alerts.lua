@@ -349,7 +349,7 @@ end
 
 local function open_alerts_page(world)
     world.press("INS")
-    for _ = 1, 4 do
+    for _ = 1, 5 do
         world.press("PAGE_DOWN")
     end
     world.frame()
@@ -390,10 +390,10 @@ function Tests.in_game_raids_workers_and_eggs_reach_the_screen_and_the_menu()
     world.run(2)
     Expect.truthy(world.shows("BASE UNDER ATTACK"))
     Expect.truthy(world.shows("Raid on the way - 900 m S"))
-    Expect.truthy(world.shows("EGG READY"))
-    Expect.truthy(world.shows("Foxparks") and world.shows("Farm"))
-    Expect.truthy(world.shows("Lamball") and world.shows("Mine"))
-    Expect.falsy(world.shows("WORKER NEEDS CARE"), "a fourth notice waits for a free spot")
+    Expect.truthy(world.shows("EGGS READY"))
+    Expect.truthy(world.shows("2 Pals"))
+    Expect.truthy(world.shows("Incubator"))
+    Expect.equal(world.incubator_calls, nil, "a function was called on an incubator")
     local cared = world.run(10, function() return world.shows("WORKER NEEDS CARE") end)
     Expect.truthy(cared, "the worker notice never showed")
     Expect.truthy(world.shows("Hungry - Farm"))
@@ -474,8 +474,8 @@ function Tests.in_game_workers_are_read_one_base_at_a_time()
             { name = "C", workers = { { id = "SheepBall" } } },
         },
     })
-    world.run(3)
-    Expect.truthy(world.worker_reads >= 5 and world.worker_reads <= 7, "worker reads: " .. world.worker_reads)
+    world.run(13)
+    Expect.truthy(world.worker_reads >= 3 and world.worker_reads <= 5, "worker reads: " .. world.worker_reads)
 end
 
 return Tests

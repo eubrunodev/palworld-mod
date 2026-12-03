@@ -10,7 +10,7 @@ local GRID_LINES = 3
 local MARKER_INSET = 9.0
 local PLAYER_STROKES = { { "outline", 6.0 }, { "text", 2.5 } }
 local HINT_TITLE = "MOVING THE MINIMAP"
-local HINT_LINES = { "Move the mouse or press the arrow keys", "Insert places it here    F10 puts it back" }
+local HINT_LINES = { "Move the mouse or press the arrow keys", "Mouse 4 places it here    F10 puts it back" }
 
 local function middle(center_y, size, s)
     return center_y - TEXT_HEIGHT * size * s / 2.0

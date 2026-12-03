@@ -10,15 +10,14 @@ local call, try = Unreal.call, Unreal.try
 local text, number, items, vector, default_object = Unreal.text, Unreal.number, Unreal.items, Unreal.vector, Unreal.default_object
 
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
-local STATICS_PATH = "/Script/Engine.Default__GameplayStatics"
-local MONSTER_CLASS_PATH = "/Script/Pal.PalMonsterCharacter"
-local MONSTER_CLASS = "PalMonsterCharacter"
-local SEARCH_INTERVAL = 15.0
+local CLASS_FOLDER = "/Script/Pal."
 local RARE_INTERVAL = 2.0
 local CAMP_INTERVAL = 2.0
-local WORKER_INTERVAL = 0.5
+local SURVEYS_PER_CENSUS = 2
 local EGG_INTERVAL = 10.0
-local EGG_SEARCH_INTERVAL = 20.0
+local EGG_WATCH_RETRY = 30.0
+local EGG_SEARCH_INTERVAL = 60.0
+local EGG_DOUBT_INTERVAL = 600.0
 local INVADER_ENEMY = 1
 local EGG_CLASSES = {
     "PalMapObjectHatchingEggModel",
@@ -27,7 +26,7 @@ local EGG_CLASSES = {
 }
 
 local function blank()
-    return { verdicts = {}, models = {}, workers = {}, turn = 0 }
+    return { verdicts = {}, models = {}, workers = {}, turn = 0, surveys = 0 }
 end
 
 local state = blank()
@@ -68,6 +67,8 @@ local function location_of(actor)
     return vector(call(actor, "K2_GetActorLocation"))
 end
 
+-- Only for a base model the game listed in this same frame. Never for a model kept from an
+-- earlier frame: see read_incubator.
 local function position_of(model)
     local transform = call(model, "GetTransform")
     return transform and vector(attempt(function() return transform.Translation end)) or nil
@@ -122,49 +123,32 @@ local function judge(actor, tool)
     return { id = id, lucky = lucky, level = level }
 end
 
-local function wild_actors(controller, tool, now)
-    local listed = {}
-    local listing = tool and try(tool, "GetPalCharacters", controller, listed)
-    listed = items(listed)
-    if #listed > 0 then
-        return listed
-    end
-    local statics, class = default_object(STATICS_PATH), default_object(MONSTER_CLASS_PATH)
-    local found = {}
-    if statics and class and try(statics, "GetAllActorsOfClass", controller, class, found) then
-        return items(found)
-    end
-    if listing then
-        return listed
-    end
-    if due(state.searched_at, now, SEARCH_INTERVAL) then
-        state.searched_at = now
-        local ok, found = pcall(FindAllOf, MONSTER_CLASS)
-        state.searched = ok and (type(found) == "table" and found or {}) or false
-    end
-    return state.searched
-end
-
+-- The characters around come from the roster the battle card and auto hunt also use, with
+-- where each stood when it was listed. So this asks the game nothing about the ones out of
+-- range, and judges each Pal in range only once.
 local function scan_rare(controller, pawn, tool, reach, now)
     local origin = location_of(pawn)
     if not origin then
         return nil
     end
-    local listed = wild_actors(controller, tool, now)
-    if not listed then
+    local around = Pals.roster(controller, now)
+    if not around then
+        return nil, true
+    end
+    if not around.readable then
         note("rare", "wild Pals not readable")
         return false
     end
     note("rare", "wild Pals readable")
     local found, seen = {}, {}
-    for _, actor in ipairs(listed) do
-        local location = usable(actor) and location_of(actor)
-        local key = location and distance_between(origin, location) <= reach and address(actor)
+    for _, listed in ipairs(around.list) do
+        local actor = listed.actor
+        local key = distance_between(origin, listed) <= reach and usable(actor) and address(actor)
         if key then
             seen[key] = true
             local verdict = state.verdicts[key]
             if verdict == nil then
-                verdict = judge(actor, tool)
+                verdict = Pals.still_character(actor) and judge(actor, tool)
                 state.verdicts[key] = verdict
             end
             if verdict then
@@ -173,9 +157,9 @@ local function scan_rare(controller, pawn, tool, reach, now)
                     id = verdict.id,
                     lucky = verdict.lucky,
                     level = verdict.level,
-                    x = location.x,
-                    y = location.y,
-                    z = location.z,
+                    x = listed.x,
+                    y = listed.y,
+                    z = listed.z,
                 }
             end
         end
@@ -328,7 +312,7 @@ local function survey_camps(tool, controller)
             camps[#camps + 1] = {
                 key = key,
                 model = model,
-                name = named(call(model, "GetBaseCampName")),
+                name = Unreal.base_name(call(model, "GetBaseCampName")),
                 x = position.x,
                 y = position.y,
                 z = position.z,
@@ -348,6 +332,10 @@ local function survey_camps(tool, controller)
     return true
 end
 
+-- Reads the workers of one base, in turn. It runs right after survey_camps, in the same
+-- frame, so the base model is the one the game listed just now and not one kept from before:
+-- a base can be taken apart at any moment, and calling into a model that is gone can close
+-- the game.
 local function census_next_camp()
     local camps = state.models
     if #camps == 0 then
@@ -399,74 +387,139 @@ local function ready_slots(model)
     local slots = attempt(function() return model.RepInfoArray.Items end)
     for _, slot in ipairs(items(slots)) do
         local id = hatched(slot)
-        local progress = attempt(function() return slot.WorkProgress end)
-        local done = id ~= nil
-        if usable(progress) then
-            local completed = call(progress, "IsCompleted")
-            if completed ~= nil then
-                done = completed == true and (id ~= nil or usable(attempt(function() return slot.PalEggData end)))
-            end
-        end
-        if done then
-            ready[#ready + 1] = id or ""
+        if id then
+            ready[#ready + 1] = id
         end
     end
     return ready
 end
 
+-- Only properties are read from an incubator, never its functions. The list of incubators is
+-- up to a minute old, and one taken apart in that time is still a valid object for a while:
+-- GetTransform on it stops the whole game with "MapObjectModel is unregistered or destroyed"
+-- (LowLevelFatalError, 2026-12-01, when a base was dismantled). That is why the notice no
+-- longer says which base the incubator belongs to.
 local function read_incubator(model, key)
-    local camp = call(model, "GetBaseCampModelBelongTo")
-    local position = position_of(model)
-    return {
-        key = key,
-        camp = usable(camp) and named(call(camp, "GetBaseCampName")) or nil,
-        camp_key = usable(camp) and address(camp) or nil,
-        x = position and position.x or nil,
-        y = position and position.y or nil,
-        ready = ready_slots(model),
-    }
+    return { key = key, ready = ready_slots(model) }
 end
 
--- FindAllOf walks every object in the game, tens of milliseconds inside a world, so searching
--- all incubator classes every scan made the game stutter. The first scan searches every class;
--- after that one class is searched again every EGG_SEARCH_INTERVAL seconds, in turn, and the
--- incubators already found are read again on every scan.
-local function search_eggs(now)
-    local classes
-    if not state.egg_models then
-        state.egg_models, state.egg_turn = {}, 0
-        classes = EGG_CLASSES
-    elseif due(state.egg_searched_at, now, EGG_SEARCH_INTERVAL) then
-        state.egg_turn = state.egg_turn % #EGG_CLASSES + 1
-        classes = { EGG_CLASSES[state.egg_turn] }
-    else
+-- Incubators are learned as the game creates them (NotifyOnNewObject), from the moment the mod
+-- loads, so no search is needed. Searching by class walks every object in the game, about
+-- 50 ms with the game stopped, and it used to run every 20 seconds.
+--
+-- A search still runs in two cases. Once per class when a world loads, if the game has not
+-- announced any incubator yet. And later only while the announcements look broken: every
+-- EGG_SEARCH_INTERVAL when a search found incubators the game never announced, or every
+-- EGG_DOUBT_INTERVAL while neither has found any.
+local watch = { tracked = {}, announced = 0, registered = {} }
+
+-- Called by the game while it creates the object, so it only keeps the handle.
+local function track(model, announced)
+    if model == nil then
         return
     end
-    state.egg_searched_at = now
-    for _, class in ipairs(classes) do
-        local ok, listed = pcall(FindAllOf, class)
-        if ok then
-            state.egg_models[class] = type(listed) == "table" and listed or {}
-            state.eggs_searchable = true
+    watch.tracked[#watch.tracked + 1] = { model = model }
+    if announced then
+        watch.announced = watch.announced + 1
+    end
+end
+
+local function announce(created)
+    track(created, true)
+    return false
+end
+
+local function watch_classes(now)
+    if watch.complete or not due(watch.tried_at, now, EGG_WATCH_RETRY) then
+        return
+    end
+    watch.tried_at = now
+    local missing = false
+    for _, class in ipairs(EGG_CLASSES) do
+        if not watch.registered[class] then
+            local ok = pcall(NotifyOnNewObject, CLASS_FOLDER .. class, announce)
+            watch.registered[class] = ok
+            missing = missing or not ok
         end
     end
+    watch.complete = not missing
+    note("egg_watch", missing and "new incubators cannot be watched, searching for them instead"
+        or "new incubators are announced by the game")
+end
+
+local function search_class(class)
+    local ok, listed = pcall(FindAllOf, class)
+    if not ok then
+        return
+    end
+    watch.searchable = true
+    for _, model in ipairs(type(listed) == "table" and listed or {}) do
+        track(model, false)
+    end
+end
+
+local function search_eggs(now)
+    if not state.eggs_searched then
+        state.eggs_searched = true
+        if watch.announced == 0 then
+            watch.searched_at, watch.turn = now, 0
+            for _, class in ipairs(EGG_CLASSES) do
+                search_class(class)
+            end
+        end
+        return
+    end
+    if watch.announced > 0 then
+        return
+    end
+    local unannounced = #watch.tracked > 0
+    if not due(watch.searched_at, now, unannounced and EGG_SEARCH_INTERVAL or EGG_DOUBT_INTERVAL) then
+        return
+    end
+    watch.searched_at = now
+    watch.turn = (watch.turn or 0) % #EGG_CLASSES + 1
+    search_class(EGG_CLASSES[watch.turn])
+    if unannounced then
+        note("egg_watch", "incubators are found by searching, the game does not announce them")
+    end
+end
+
+local function name_of(model)
+    local ok, name = pcall(function() return model:GetFName():ToString() end)
+    return ok and name or nil
+end
+
+-- Drops the incubators that are gone and the ones listed twice. A kept model must still carry
+-- the name it had: the game hands the memory of a freed object to another one.
+local function live_incubators()
+    local kept, seen = {}, {}
+    for _, entry in ipairs(watch.tracked) do
+        if not entry.key then
+            entry.model = unwrap(entry.model)
+        end
+        local model = entry.model
+        local key = usable(model) and address(model)
+        local name = key and name_of(model)
+        if key and not seen[key] and (entry.name == nil or entry.name == name) then
+            entry.name, entry.key = name, key
+            seen[key] = true
+            kept[#kept + 1] = entry
+        end
+    end
+    watch.tracked = kept
+    return kept
 end
 
 local function scan_eggs(now)
+    watch_classes(now)
     search_eggs(now)
-    if not state.eggs_searchable then
+    if not (watch.complete or watch.searchable) then
         note("eggs", "incubators not readable")
         return false
     end
-    local found, seen = {}, {}
-    for _, class in ipairs(EGG_CLASSES) do
-        for _, model in ipairs(state.egg_models[class] or {}) do
-            local key = usable(model) and address(model)
-            if key and not seen[key] then
-                seen[key] = true
-                found[#found + 1] = read_incubator(model, key)
-            end
-        end
+    local found = {}
+    for _, entry in ipairs(live_incubators()) do
+        found[#found + 1] = read_incubator(entry.model, entry.key)
     end
     note("eggs", "incubators readable")
     return found
@@ -481,9 +534,11 @@ local function scan(now, request)
     local tool = utility()
     if request.rare then
         if due(state.rare_at, now, RARE_INTERVAL) then
-            state.rare_at = now
-            report.rare = scan_rare(controller, pawn, tool, request.rare, now)
-            report.rare_at = now
+            local found, waiting = scan_rare(controller, pawn, tool, request.rare, now)
+            if not waiting then
+                state.rare_at = now
+                report.rare, report.rare_at = found, now
+            end
         end
     elseif state.rare_at then
         state.rare_at, state.verdicts, report.rare, report.rare_at = nil, {}, nil, nil
@@ -495,17 +550,18 @@ local function scan(now, request)
             state.readable = survey_camps(tool, controller)
             changed = true
         end
-        if request.workers and state.readable and due(state.workers_at, now, WORKER_INTERVAL) then
-            state.workers_at = now
-            census_next_camp()
-            changed = true
+        if changed and request.workers and state.readable then
+            if state.surveys % SURVEYS_PER_CENSUS == 0 then
+                census_next_camp()
+            end
+            state.surveys = state.surveys + 1
         end
         if changed then
             report.camps = state.readable and camp_report(request.workers) or false
             report.camps_at = now
         end
     elseif state.camps_at then
-        state.camps_at, state.workers_at, state.models, state.workers = nil, nil, {}, {}
+        state.camps_at, state.surveys, state.models, state.workers = nil, 0, {}, {}
         report.camps, report.camps_at = nil, nil
     end
     if request.eggs then

@@ -83,63 +83,89 @@ function Terrain:factor(from, to, run)
     return math.min(STEEPEST_FACTOR, 1.0 + (slope - FREE_SLOPE) * SLOPE_COST)
 end
 
-function Terrain:search(start, goal)
-    local size, cell = self.size, self.cell
-    local goal_row, goal_column = (goal - 1) // size, (goal - 1) % size
-    local cost, came, done = { [start] = 0.0 }, {}, {}
-    local priorities, items, count = {}, {}, 0
-
-    local function push(priority, item)
-        count = count + 1
-        local position = count
-        while position > 1 do
-            local parent = position // 2
-            if priorities[parent] <= priority then
-                break
-            end
-            priorities[position], items[position] = priorities[parent], items[parent]
-            position = parent
+-- A search is kept in a table so it can be carried on later: one across the map takes tens of
+-- milliseconds, too long for one frame.
+local function push(search, priority, item)
+    local priorities, items = search.priorities, search.items
+    local position = search.count + 1
+    search.count = position
+    while position > 1 do
+        local parent = position // 2
+        if priorities[parent] <= priority then
+            break
         end
+        priorities[position], items[position] = priorities[parent], items[parent]
+        position = parent
+    end
+    priorities[position], items[position] = priority, item
+end
+
+local function pop(search)
+    local priorities, items, count = search.priorities, search.items, search.count
+    local top = items[1]
+    local priority, item = priorities[count], items[count]
+    priorities[count], items[count] = nil, nil
+    count = count - 1
+    search.count = count
+    local position = 1
+    while count > 0 do
+        local child = position * 2
+        if child > count then
+            break
+        end
+        if child < count and priorities[child + 1] < priorities[child] then
+            child = child + 1
+        end
+        if priorities[child] >= priority then
+            break
+        end
+        priorities[position], items[position] = priorities[child], items[child]
+        position = child
+    end
+    if count > 0 then
         priorities[position], items[position] = priority, item
     end
+    return top
+end
 
-    local function pop()
-        local top = items[1]
-        local priority, item = priorities[count], items[count]
-        priorities[count], items[count] = nil, nil
-        count = count - 1
-        local position = 1
-        while count > 0 do
-            local child = position * 2
-            if child > count then
-                break
-            end
-            if child < count and priorities[child + 1] < priorities[child] then
-                child = child + 1
-            end
-            if priorities[child] >= priority then
-                break
-            end
-            priorities[position], items[position] = priorities[child], items[child]
-            position = child
-        end
-        if count > 0 then
-            priorities[position], items[position] = priority, item
-        end
-        return top
+local function remaining(search, row, column)
+    local rows, columns = math.abs(row - search.goal_row), math.abs(column - search.goal_column)
+    local short, long = math.min(rows, columns), math.max(rows, columns)
+    return search.cell * (long + (DIAGONAL - 1.0) * short)
+end
+
+function Terrain:begin_search(start, goal)
+    local size = self.size
+    local search = {
+        goal = goal,
+        goal_row = (goal - 1) // size,
+        goal_column = (goal - 1) % size,
+        cell = self.cell,
+        cost = { [start] = 0.0 },
+        came = {},
+        done = {},
+        priorities = {},
+        items = {},
+        count = 0,
+        finished = false,
+    }
+    push(search, remaining(search, (start - 1) // size, (start - 1) % size), start)
+    return search
+end
+
+-- Opens up to `cells` more cells. Returns true once the search is over.
+function Terrain:advance(search, cells)
+    if search.finished then
+        return true
     end
-
-    local function remaining(row, column)
-        local rows, columns = math.abs(row - goal_row), math.abs(column - goal_column)
-        local short, long = math.min(rows, columns), math.max(rows, columns)
-        return cell * (long + (DIAGONAL - 1.0) * short)
-    end
-
-    push(remaining((start - 1) // size, (start - 1) % size), start)
-    while count > 0 do
-        local current = pop()
+    local size, cell = self.size, self.cell
+    local cost, came, done, goal = search.cost, search.came, search.done, search.goal
+    local opened = 0
+    while search.count > 0 do
+        local current = pop(search)
         if current == goal then
-            break
+            search.finished = true
+            return true
         end
         if not done[current] then
             done[current] = true
@@ -155,24 +181,38 @@ function Terrain:search(start, goal)
                         if candidate < (cost[neighbor] or math.huge) then
                             cost[neighbor] = candidate
                             came[neighbor] = current
-                            push(candidate + remaining(next_row, next_column), neighbor)
+                            push(search, candidate + remaining(search, next_row, next_column), neighbor)
                         end
                     end
                 end
             end
+            opened = opened + 1
+            if cells and opened >= cells then
+                return false
+            end
         end
     end
+    search.finished = true
+    return true
+end
 
-    local cells, current = {}, goal
+local function found_cells(search)
+    local cells, current = {}, search.goal
     while current do
         cells[#cells + 1] = current
-        current = came[current]
+        current = search.came[current]
     end
     for left = 1, #cells // 2 do
         local right = #cells - left + 1
         cells[left], cells[right] = cells[right], cells[left]
     end
-    return cells, cost[goal] or 0.0
+    return cells, search.cost[search.goal] or 0.0
+end
+
+function Terrain:search(start, goal)
+    local search = self:begin_search(start, goal)
+    self:advance(search)
+    return found_cells(search)
 end
 
 function Terrain:line_effort(from, to)
@@ -214,6 +254,16 @@ function Terrain:shorten(points)
     return result
 end
 
+local function rough_path(self, cells, effort)
+    local length, previous = 0.0, self:center(cells[1])
+    for position = 2, #cells do
+        local center = self:center(cells[position])
+        length = length + distance(previous, center)
+        previous = center
+    end
+    return { effort = effort, length = length, points = {} }
+end
+
 function Terrain:path(from, to, detailed)
     local start, goal = self:index_of(from.x, from.y), self:index_of(to.x, to.y)
     if not (start and goal) then
@@ -225,13 +275,7 @@ function Terrain:path(from, to, detailed)
     end
     local cells, effort = self:search(start, goal)
     if not detailed then
-        local length, previous = 0.0, self:center(cells[1])
-        for position = 2, #cells do
-            local center = self:center(cells[position])
-            length = length + distance(previous, center)
-            previous = center
-        end
-        return { effort = effort, length = length, points = {} }
+        return rough_path(self, cells, effort)
     end
     local points = { from }
     for position = 2, #cells - 1 do
@@ -251,6 +295,24 @@ function Terrain:path(from, to, detailed)
         end
     end
     return { effort = effort, length = length, points = between }
+end
+
+-- The same answer as path(from, to, false), worked out a little at a time. Returns a function
+-- to call until it returns true and the path, which is nil off the map. Each call opens at
+-- most `cells` cells.
+function Terrain:path_in_steps(from, to, cells)
+    local start, goal = self:index_of(from.x, from.y), self:index_of(to.x, to.y)
+    if not (start and goal) or start == goal then
+        local path = self:path(from, to, false)
+        return function() return true, path end
+    end
+    local search = self:begin_search(start, goal)
+    return function()
+        if not self:advance(search, cells) then
+            return false
+        end
+        return true, rough_path(self, found_cells(search))
+    end
 end
 
 return Terrain

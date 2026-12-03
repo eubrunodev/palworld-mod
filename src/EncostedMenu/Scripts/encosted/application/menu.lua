@@ -21,7 +21,9 @@ local SIZE_LABELS = { small = "Small", medium = "Medium", large = "Large" }
 local REACH_LABELS = { mine = "Up to my level", plus3 = "Up to 3 above", plus5 = "Up to 5 above", any = "Any level" }
 local DESTINATION_ROWS = 6
 local HEIGHT_MIN, HEIGHT_MAX, HEIGHT_STEP = 20, 150, 10
-local HINTS = "Up/Down select   Left/Right change   PgUp/PgDn page   Insert close"
+-- Each language by its own name, so it can be found whatever the menu is in now.
+local LANGUAGE_NAMES = { pt = "Português", en = "English" }
+local HINTS = "Up/Down select   Left/Right change   Mouse wheel page   Mouse button 4 close"
 
 local function cycle(list, current, step)
     local index = 1
@@ -108,9 +110,9 @@ local DIRECT_REASONS = {
     disabled_in_world = "Direct, fast travel is off in this world",
 }
 
-local function route_text(plan)
+local function route_text(plan, planning)
     if not plan then
-        return "Waiting for your position"
+        return planning and "Working out the route" or "Waiting for your position"
     end
     if plan.kind ~= "teleport" then
         return DIRECT_REASONS[plan.reason] or "Direct"
@@ -134,7 +136,7 @@ local function fast_travel_items(menu, context)
     elseif context.statues_unlocked then
         unlocked = string.format("%d of %d", context.statues_unlocked, context.statues or 0)
     end
-    return { use, info("Route", route_text(context.plan)), info("Statues unlocked", unlocked) }
+    return { use, info("Route", route_text(context.plan, context.planning)), info("Statues unlocked", unlocked) }
 end
 
 local function pal_picker_items(menu, category)
@@ -349,6 +351,16 @@ local function step_height_item(menu)
     )
 end
 
+local function work_item(menu)
+    local description = "Press the work button once at a bench and your character keeps working. Press it again or walk away to stop"
+    if menu.context().work == "failed" then
+        description = "Not available in this game version. See UE4SS.log"
+    end
+    local item = toggle(menu, "work.toggle", "Work without holding", description)
+    item.section = "Work"
+    return item
+end
+
 local function battle_items(menu)
     local settings, context = menu.settings, menu.context()
     local source = settings:get("battle.source")
@@ -399,7 +411,7 @@ local PAGES = {
         id = "automation",
         label = "Automation",
         subtitle = "Repetitive tasks done for you, using what you already have.",
-        about = "Auto hunt walks to wild Pals near where you turned it on and tells your partner to attack. It follows the game's own paths around walls and water, picks the Pal with the shortest walk, backs out of deep water and stays off ledges. It skips Alpha Pals, Pals standing next to one and Pals more than 5 levels above your partner, and stops when your health is low. Capture weakened presses the game's own throw button: every throw uses one of your spheres and the normal catch odds. Without auto hunt it throws at the Pal under your crosshair.",
+        about = "Auto hunt walks to wild Pals near where you turned it on and tells your partner to attack. It follows the game's own paths around walls and water, picks the Pal with the shortest walk, backs out of deep water and stays off ledges. It skips Alpha Pals, Pals standing next to one and Pals more than 5 levels above your partner, and stops when your health is low. Capture weakened presses the game's own throw button: every throw uses one of your spheres and the normal catch odds. Without auto hunt it throws at the Pal under your crosshair. Work without holding switches the game's own work button from hold to toggle, for crafting, building and anything else you hold the button for.",
         build = function(menu)
             local settings = menu.settings
             local range, below = settings:get("hunt.range"), settings:get("hunt.capture_below")
@@ -437,9 +449,22 @@ local PAGES = {
                 },
                 step_over_item(menu),
                 step_height_item(menu),
+                work_item(menu),
                 planned("Pick up nearby drops", "Collects what is on the ground around you"),
                 planned("Auto run", "Keeps moving forward until you press the key again"),
             }
+        end,
+    },
+    {
+        id = "breeding",
+        label = "Breeding",
+        subtitle = "Which Pals the ones you own can make, and breeding them for you.",
+        about = "The list comes from your Palbox, your party and your bases, with the game's own breeding table. Breed puts the two parents in a breeding farm at one of your bases and adds a Cake from your bag. Nothing is read while this page is closed.",
+        build = function(menu)
+            if not menu.nursery then
+                return { info("Breeding", "Not available") }
+            end
+            return menu.nursery:items(menu)
         end,
     },
     {
@@ -460,7 +485,7 @@ local PAGES = {
                 {
                     kind = "action",
                     label = "Move minimap",
-                    description = "It follows your mouse until you press Insert. The arrow keys nudge it",
+                    description = "It follows your mouse until you press mouse button 4 or Insert. The arrow keys nudge it",
                     change = function()
                         menu.move_minimap()
                     end,
@@ -545,11 +570,16 @@ local PAGES = {
         about = "Hotkeys only work while the game is focused.",
         build = function(menu)
             local button = toggle(menu, "hud.menu_button", "Menu button on screen", "Shows in the top left corner which button opens this menu")
-            local keys = info("Open and close the menu", "Insert")
+            local keys = info("Open and close the menu", "Mouse button 4 or Insert")
             button.section, keys.section = "Menu", "Keys"
+            local language = setting_choice(
+                menu, "ui.language", "Language", "The language of this menu and the mod's notices",
+                LANGUAGE_NAMES[menu.settings:get("ui.language")] or menu.settings:get("ui.language")
+            )
             return {
                 button,
                 toggle(menu, "hud.hint", "Show hint on world load", "Reminds you which key opens the menu"),
+                language,
                 {
                     kind = "action",
                     label = "Restore defaults",
@@ -560,6 +590,7 @@ local PAGES = {
                     end,
                 },
                 keys,
+                info("Switch page", "Mouse wheel or PgUp/PgDn"),
                 info("Open and close with a controller", "Hold D-pad up"),
                 info("Move in the menu with a controller", "D-pad, A, B"),
                 info("Switch page with a controller", "Up to the page names"),
@@ -584,6 +615,8 @@ function Menu.new(deps)
     self.hunting = deps.hunting or function() return false end
     self.toggle_hunt = deps.toggle_hunt or function() end
     self.move_minimap = deps.move_minimap or function() end
+    self.nursery = deps.nursery
+    self.breed = deps.breed or function() end
     self.changed = deps.changed or function() end
     self.version = deps.version or ""
     self.categories = { "all" }
@@ -717,6 +750,9 @@ function Menu:view()
             bearing = bearing,
             mode = MODE_LABELS[self.settings:get("pilot.mode")],
         }
+    end
+    if page.id == "breeding" and self.nursery then
+        route, context.destination = nil, self.nursery:highlight()
     end
     return {
         page_id = page.id,

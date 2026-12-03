@@ -1,14 +1,14 @@
 local Theme = require("encosted.ui.theme")
 
 -- A small plate in the top left corner, shown while the menu is closed, that says which
--- button opens it: hold D-pad up on a controller, Insert on a keyboard.
+-- button opens it: hold D-pad up on a controller, mouse button 4 on a computer.
 local LauncherView = {}
 
 local LEFT, TOP, HEIGHT = 22.0, 22.0, 40.0
 local TEXT_HEIGHT = 27.0
 local LABEL, LABEL_SIZE = "MENU", 0.62
 local HOLD, HOLD_SIZE = "HOLD", 0.5
-local KEY, KEY_SIZE = "Ins", 0.55
+local KEY, KEY_SIZE = "Mouse 4", 0.55
 
 local function middle(center_y, size, s)
     return center_y - TEXT_HEIGHT * size * s / 2.0

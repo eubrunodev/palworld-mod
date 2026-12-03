@@ -75,10 +75,18 @@ local function hatched(id)
     return { CharacterID = name(id or "None") }
 end
 
-local function incubator_model(incubator, models)
+local function incubator_model(incubator, models, world)
     local fields = {
-        GetBaseCampModelBelongTo = function() return models[incubator.camp] end,
-        GetTransform = function() return { Translation = { X = 0.0, Y = 0.0, Z = 0.0 } } end,
+        -- The real game stops with a fatal error when these are called on an incubator that
+        -- was taken apart, so the mod must never call them.
+        GetBaseCampModelBelongTo = function()
+            world.incubator_calls = (world.incubator_calls or 0) + 1
+            return models[incubator.camp]
+        end,
+        GetTransform = function()
+            world.incubator_calls = (world.incubator_calls or 0) + 1
+            return { Translation = { X = 0.0, Y = 0.0, Z = 0.0 } }
+        end,
     }
     if incubator.multi then
         fields.RepInfoArray = setmetatable({}, {
@@ -173,8 +181,18 @@ function FakeAlerts.install(world, options)
     local singles, multis = {}, {}
     for _, incubator in ipairs(world.incubators) do
         local list = incubator.multi and multis or singles
-        list[#list + 1] = incubator_model(incubator, models)
+        list[#list + 1] = incubator_model(incubator, models, world)
     end
+    -- A new incubator, built while the mod is running: the game announces it.
+    function world.build_incubator(incubator)
+        world.incubators[#world.incubators + 1] = incubator
+        local model = incubator_model(incubator, models, world)
+        local list = incubator.multi and multis or singles
+        list[#list + 1] = model
+        world.announce("/Script/Pal." .. (incubator.multi and MULTI_CLASS or SINGLE_CLASS), model)
+        return incubator
+    end
+
     local previous = FindAllOf
     FindAllOf = function(class)
         if class == SINGLE_CLASS or class == MULTI_CLASS then

@@ -97,7 +97,7 @@ end
 function Tests.menu_draws_brand_tabs_rows_and_the_destination_panel()
     local canvas = recording_canvas(true)
     MenuView.draw(canvas, menu_view(4))
-    for _, fragment in ipairs({ "ENCOSTED", "Autopilot", "Settings", "Option 1", "Option 4", "Small Settlement", "PAL MERCHANT", "157 m  S", "On foot", "Description 2", "v0.1.0", "PgUp", "PgDn" }) do
+    for _, fragment in ipairs({ "ENCOSTED", "Autopilot", "Settings", "Option 1", "Option 4", "Small Settlement", "PAL MERCHANT", "157 m  S", "On foot", "Description 2", "v0.1.0", "Mouse 4", "Wheel" }) do
         Expect.truthy(canvas:has(fragment), "missing text: " .. fragment)
     end
     Expect.falsy(canvas:has("Description 1"), "only the selected row shows its description")
@@ -192,7 +192,7 @@ function Tests.travel_card_shows_target_distance_and_time()
     Expect.truthy(canvas:has("1.2 km"))
     Expect.truthy(canvas:has("1:35"))
     Expect.truthy(canvas:has("75, -440"))
-    Expect.truthy(canvas:has("Insert opens Encosted Menu"))
+    Expect.truthy(canvas:has("Mouse button 4 opens Encosted Menu"))
     Expect.equal(canvas.icons[1], "/Game/Black")
     Expect.equal(canvas.lines, 6)
     Expect.near(TravelView.card_bottom(canvas), 134.0, 0.01)
@@ -353,6 +353,25 @@ function Tests.clipping_never_cuts_a_character_in_half()
     Expect.truthy(utf8.len(clipped), "invalid UTF-8 after clipping")
     Expect.truthy(canvas:text_width(clipped, 1.0) <= 100.0)
     Expect.equal(Text.fit(canvas, "Short", 100.0, 1.0), "Short")
+end
+
+function Tests.clipping_keeps_the_longest_start_that_fits_and_measures_little()
+    local canvas = recording_canvas(true)
+    local measures = 0
+    local measure = canvas.text_width
+    function canvas:text_width(text, size)
+        measures = measures + 1
+        return measure(self, text, size)
+    end
+    local text = string.rep("abcdefghij", 20)
+    local clipped = Text.fit(canvas, text, 300.0, 1.0)
+    local spent = measures
+    Expect.equal(clipped:sub(-3), "...")
+    Expect.truthy(canvas:text_width(clipped, 1.0) <= 300.0)
+    local longer = text:sub(1, #clipped - 3 + 1) .. "..."
+    Expect.truthy(canvas:text_width(longer, 1.0) > 300.0, "a longer start would also have fit")
+    Expect.truthy(spent <= 10, "measured " .. spent .. " times to clip 200 characters")
+    Expect.equal(Text.fit(canvas, "abcdef", 1.0, 1.0), "...")
 end
 
 return Tests

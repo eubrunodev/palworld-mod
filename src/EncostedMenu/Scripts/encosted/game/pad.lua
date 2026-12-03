@@ -8,10 +8,12 @@ local Journal = require("encosted.game.journal")
 -- B closes. The shoulder buttons are left out: LB calls your Pal even with the
 -- character's input off. The character and the controller ignore input while the menu
 -- is open, so the buttons that drive it do not also act in the game.
+-- The mouse wheel is read here too, since UE4SS key binds cannot see it: while the menu
+-- is open it turns the pages.
 local Pad = {}
 
 local HOLD_TO_TOGGLE = 0.6
-local DEVICE_INTERVAL = 0.1
+local DEVICE_INTERVAL = 0.25
 local STICK_SHARE = 0.35
 local TOGGLE_KEY = "Gamepad_DPad_Up"
 
@@ -23,11 +25,25 @@ local MENU_KEYS = {
     { "Gamepad_FaceButton_Bottom", "confirm" },
     { "Gamepad_FaceButton_Right", "menu" },
 }
+-- Each notch of the mouse wheel is a press and release in the same frame, so a notch is
+-- seen only as "just pressed" and every frame with one turns the page.
+local WHEEL_KEYS = {
+    { "MouseScrollUp", "page_previous" },
+    { "MouseScrollDown", "page_next" },
+}
+-- Held keys repeat in the open menu, so a long list can be scrolled by holding a key. D-pad
+-- up is left out: holding it closes the menu.
+local REPEAT_KEYS = {
+    { "Up", "up" }, { "Down", "down" }, { "Left", "left" }, { "Right", "right" },
+    { "Gamepad_DPad_Down", "down" }, { "Gamepad_DPad_Left", "left" }, { "Gamepad_DPad_Right", "right" },
+}
+local REPEAT_DELAY, REPEAT_EVERY = 0.35, 0.07
 local STICKS = { "Gamepad_LeftX", "Gamepad_LeftY", "Gamepad_RightX", "Gamepad_RightY" }
 local MOUSE = { "MouseX", "MouseY" }
 
 local keys = {}
 local was_active = {}
+local repeated_at = {}
 local was_open = false
 local toggled = false
 local device = "keys"
@@ -79,6 +95,38 @@ local function read_menu_keys(controller, actions, opened)
     end
 end
 
+local function read_wheel(controller, actions)
+    for _, entry in ipairs(WHEEL_KEYS) do
+        local fkey = key(entry[1])
+        if fkey and Unreal.call(controller, "WasInputKeyJustPressed", fkey) == true then
+            actions[#actions + 1] = entry[2]
+            device = "keys"
+            Journal.note("pad", "wheel", "the mouse wheel turns the menu pages")
+        end
+    end
+end
+
+local function read_repeats(controller, actions, now)
+    for _, entry in ipairs(REPEAT_KEYS) do
+        local name = entry[1]
+        local fkey = key(name)
+        local ok, value = false, nil
+        if fkey then
+            ok, value = Unreal.try(controller, "GetInputKeyTimeDown", fkey)
+        end
+        local held = ok and Unreal.number(value) or 0.0
+        if held >= REPEAT_DELAY then
+            local last = repeated_at[name]
+            if not last or now < last or now - last >= REPEAT_EVERY then
+                repeated_at[name] = now
+                actions[#actions + 1] = entry[2]
+            end
+        else
+            repeated_at[name] = nil
+        end
+    end
+end
+
 local function read_toggle(controller, actions)
     local fkey = key(TOGGLE_KEY)
     local ok, value = false, nil
@@ -125,8 +173,10 @@ function Pad.sample(now, menu_open)
     end
     if menu_open then
         read_menu_keys(controller, actions, not was_open)
+        read_wheel(controller, actions)
+        read_repeats(controller, actions, now)
     else
-        was_active = {}
+        was_active, repeated_at = {}, {}
     end
     was_open = menu_open
     read_toggle(controller, actions)

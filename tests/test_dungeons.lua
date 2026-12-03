@@ -319,7 +319,7 @@ function Tests.in_game_open_dungeons_are_not_read_in_full_every_few_seconds()
     world.frame()
     Expect.falsy(world.shows("Hillside Cavern"))
     Expect.truthy(world.shows("Mossy Hollow"))
-    world.run(60)
+    world.run(310)
     Expect.truthy(world.dungeon_name_reads > reads, "never read the dungeons in full again")
     Expect.falsy(logged(world, "frame error"))
 end
@@ -372,8 +372,9 @@ function Tests.in_game_without_the_dungeon_list_the_known_spots_are_used()
     local searches = world.subsystem_searches
     world.run(3)
     Expect.equal(world.subsystem_searches, searches)
-    world.run(12)
+    world.run(30)
     Expect.truthy(world.subsystem_searches > searches, "never looked for the dungeon list again")
+    Expect.truthy(world.subsystem_searches - searches <= 2, "looked for the dungeon list too often")
 end
 
 local function pins_at(world)

@@ -1,9 +1,10 @@
 local FakeHunt = require("fake_hunt")
+local FakeBreeding = require("fake_breeding")
 
 local FakeGame = {}
 
 local HUD_HOOK = "/Game/Pal/Blueprint/UI/BP_PalHUD_InGame.BP_PalHUD_InGame_C:ReceiveDrawHUD"
-local KEY_NAMES = { "INS", "F8", "F9", "F10","UP_ARROW", "DOWN_ARROW", "LEFT_ARROW", "RIGHT_ARROW", "PAGE_UP", "PAGE_DOWN" }
+local KEY_NAMES = { "XBUTTON_ONE", "INS", "F8", "F9", "F10","UP_ARROW", "DOWN_ARROW", "LEFT_ARROW", "RIGHT_ARROW", "PAGE_UP", "PAGE_DOWN" }
 
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
 local STATICS_PATH = "/Script/Engine.Default__GameplayStatics"
@@ -19,6 +20,12 @@ local function object(fields)
     fields.address = addresses
     fields.IsValid = function() return true end
     fields.GetAddress = function(self) return self.address end
+    fields.HasAnyFlags = fields.HasAnyFlags or function() return false end
+    fields.HasAnyInternalFlags = fields.HasAnyInternalFlags or function() return false end
+    if fields.path and not fields.GetFName then
+        local short = fields.path:match("%.([^%./]+)$") or fields.path
+        fields.GetFName = function() return { ToString = function() return short end } end
+    end
     return fields
 end
 
@@ -184,24 +191,37 @@ local function install_pals(world, options, pawn, controller)
             if not (options.locations or options.bases) then
                 return nil
             end
+            -- A location is one object for as long as it exists, as in the game.
+            world.location_objects = world.location_objects or {}
+            local made = world.location_objects
             local function location(kind, id, shown)
-                return wrapped(object({
-                    GetType = function() return kind end,
-                    FastTravelPointID = name(id),
-                    ShouldDisplay = function() return shown end,
-                }))
+                local key = kind .. ":" .. id
+                if not made[key] then
+                    made[key] = { shown = shown }
+                    made[key].object = wrapped(object({
+                        GetType = function() return kind end,
+                        FastTravelPointID = name(id),
+                        ShouldDisplay = function() return made[key].shown end,
+                    }))
+                end
+                made[key].shown = shown
+                return made[key].object
             end
             local function base_location(base)
-                return wrapped(object({
-                    GetType = function() return 4 end,
-                    GetLocation = function() return { X = base.x, Y = base.y, Z = base.z or 0.0 } end,
-                    IsSameGuildWithPlayer = function() return base.foreign ~= true end,
-                    IsEnableFastTravel = function() return base.closed ~= true end,
-                }))
+                if not made[base] then
+                    made[base] = wrapped(object({
+                        GetType = function() return 4 end,
+                        GetLocation = function() return { X = base.x, Y = base.y, Z = base.z or 0.0 } end,
+                        IsSameGuildWithPlayer = function() return base.foreign ~= true end,
+                        IsEnableFastTravel = function() return base.closed ~= true end,
+                    }))
+                end
+                return made[base]
             end
             return object({
                 LocationMapCombined = {
                     ForEach = function(_, callback)
+                        world.location_walks = world.location_walks + 1
                         callback(wrapped("guid"), location(4, "None", true))
                         for _, base in ipairs(world.bases) do
                             callback(wrapped("guid"), base_location(base))
@@ -362,6 +382,8 @@ function FakeGame.install(options)
         jumps = 0,
         oversized_calls = 0,
         sync_loads = 0,
+        lookups_while_drawing = 0,
+        location_walks = 0,
         loads_while_drawing = 0,
         loaded_textures = {},
         game_thread = {},
@@ -424,14 +446,50 @@ function FakeGame.install(options)
         controller.GetInputAnalogKeyState = function(_, key) return world.pad.analog[key_name(key)] or 0.0 end
     end
     local hud = object({
+        PlayerOwner = options.hud_owner ~= false and controller or nil,
         Canvas = object({
-            K2_TextSize = function(_, _, text, scale) return { X = #text * 9.0 * scale.X, Y = 20.0 * scale.Y } end,
+            K2_TextSize = function(_, _, text, scale)
+                world.text_measures = (world.text_measures or 0) + 1
+                return { X = #text * 9.0 * scale.X, Y = 20.0 * scale.Y }
+            end,
         }),
         DrawRect = function() world.rects = world.rects + 1 end,
         DrawLine = function() world.lines = world.lines + 1 end,
         DrawText = function(_, text) world.texts[#world.texts + 1] = text end,
-        DrawTexture = function(_, texture) world.textures[#world.textures + 1] = texture.path end,
+        DrawTexture = function(_, texture)
+            if texture.reused then
+                world.stale_draws = world.stale_draws + 1
+            end
+            if world.textures_half_loaded then
+                world.half_loaded_draws = world.half_loaded_draws + 1
+            end
+            world.textures[#world.textures + 1] = texture.path
+        end,
     })
+
+    -- A texture handle. world.reuse_textures() simulates the game collecting every texture
+    -- and giving the memory to other objects: old handles stay valid but carry another name.
+    -- world.textures_half_loaded makes every texture report the flags of a texture still loading.
+    world.stale_draws, world.half_loaded_draws = 0, 0
+    local handles = {}
+    local function texture(path)
+        local short = path:match("%.([^%./]+)$") or path
+        local handle = object({
+            path = path,
+            HasAnyFlags = function() return world.textures_half_loaded == true end,
+        })
+        handle.GetFName = function(self)
+            local current = self.reused and "SomeOtherObject" or short
+            return { ToString = function() return current end }
+        end
+        handles[#handles + 1] = handle
+        return handle
+    end
+    function world.reuse_textures()
+        for _, handle in ipairs(handles) do
+            handle.reused = true
+        end
+    end
 
     local pals = install_pals(world, options, pawn, controller)
 
@@ -446,13 +504,32 @@ function FakeGame.install(options)
         world.hooks[name] = callback
         return 1, 2
     end
-    NotifyOnNewObject = function() end
+    -- The game announces a new object of a watched class to whoever asked for that class.
+    world.watched = {}
+    NotifyOnNewObject = function(class, callback)
+        if options.announcements == false then
+            error("NotifyOnNewObject is not available")
+        end
+        world.watched[class] = world.watched[class] or {}
+        table.insert(world.watched[class], callback)
+    end
+    function world.announce(class, created)
+        for _, callback in ipairs(world.watched[class] or {}) do
+            callback(created)
+        end
+    end
     local option_subsystem = object({
         OptionWorldSettings = {
             bEnableFastTravel = options.fast_travel ~= false,
             bEnableFastTravelOnlyBaseCamp = options.only_bases == true,
         },
+        KeyboardSettings = { MouseSensitivity = 1.0, bIsToggleInteract = options.toggle_interact == true },
+        PadSettings = { bEnableVibration = true },
     })
+    if options.toggle_option == false then
+        option_subsystem.KeyboardSettings.bIsToggleInteract = nil
+    end
+    world.game_options = option_subsystem
     FindFirstOf = function(class)
         if class == "PalOptionSubsystem" and options.world_settings ~= false then
             return option_subsystem
@@ -467,7 +544,10 @@ function FakeGame.install(options)
     end
     FindAllOf = function(class)
         if class == "Font" then
-            return { object({ GetFullName = function() return "Font /Game/Pal/Font/Main.Main" end }) }
+            return { object({
+                GetFullName = function() return "Font /Game/Pal/Font/Main.Main" end,
+                GetFName = function() return { ToString = function() return "Main" end } end,
+            }) }
         end
         world.searches[class] = (world.searches[class] or 0) + 1
         if class == "PalMonsterCharacter" then
@@ -482,6 +562,9 @@ function FakeGame.install(options)
         return {}
     end
     StaticFindObject = function(path)
+        if world.drawing and path:find("/Texture", 1, true) then
+            world.lookups_while_drawing = world.lookups_while_drawing + 1
+        end
         if path == UTILITY_PATH then
             return pals.utility
         end
@@ -497,7 +580,7 @@ function FakeGame.install(options)
         if options.textures == "later" and not world.textures_in_memory and not world.loaded_textures[path] then
             return nil
         end
-        return object({ path = path })
+        return texture(path)
     end
     LoadAsset = function(path)
         world.sync_loads = world.sync_loads + 1
@@ -507,8 +590,12 @@ function FakeGame.install(options)
         if options.textures == false then
             return nil
         end
+        if options.textures == "later" and not world.loaded_textures[path] then
+            -- Reading a texture from disk takes a few milliseconds of the game's time.
+            world.time = world.time + 0.004
+        end
         world.loaded_textures[path] = true
-        return object({ path = path })
+        return texture(path)
     end
     print = function(message) world.logs[#world.logs + 1] = tostring(message) end
     os.clock = function() return world.time end
@@ -619,6 +706,7 @@ function FakeGame.install(options)
     end
 
     FakeHunt.install(world, options, { pawn = pawn, controller = controller, pals = pals })
+    FakeBreeding.install(world, options)
     return world
 end
 

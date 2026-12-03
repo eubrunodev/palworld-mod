@@ -163,6 +163,114 @@ function Unreal.call(object, name, ...)
     return nil
 end
 
+-- Server requests change the save (they move Pals, assign work), so one is only sent when the
+-- game function takes exactly the parameters the mod was written for, by name and in order.
+-- The names were read from the game's own reflection data; a game update that changes them
+-- makes the request refuse with a line in UE4SS.log instead of sending something wrong.
+local signatures = {}
+
+local function parameter_names(method)
+    local names = {}
+    local ok = pcall(method.ForEachProperty, method, function(property)
+        local okay, name = pcall(function() return property:GetFName():ToString() end)
+        if not okay or type(name) ~= "string" then
+            local found, full = pcall(property.GetFullName, property)
+            name = found and type(full) == "string" and full:match(":([%w_]+)$") or "?"
+        end
+        names[#names + 1] = name
+    end)
+    return ok and names or nil
+end
+
+function Unreal.request(object, name, expected, ...)
+    if object == nil then
+        return false, "no object"
+    end
+    local found, method = pcall(function() return object[name] end)
+    if not found or method == nil then
+        return false, name .. " not found"
+    end
+    if type(method) == "function" then
+        return pcall(method, object, ...)
+    end
+    local key = function_key(method)
+    key = key and (tostring(key) .. "|" .. table.concat(expected, ","))
+    local verdict = key and signatures[key]
+    if verdict == nil then
+        local names = parameter_names(method)
+        verdict = names ~= nil and table.concat(names, ",") == table.concat(expected, ",")
+        if key then
+            signatures[key] = verdict
+        end
+        if not verdict then
+            Journal.note("guard", "request:" .. name, string.format("%s not sent, its parameters are %s instead of %s",
+                name, names and table.concat(names, ", ") or "unreadable", table.concat(expected, ", ")))
+        end
+    end
+    if not verdict then
+        return false, name .. " has other parameters in this game version"
+    end
+    if not allowed(method, name) then
+        return false, name .. " does not fit UE4SS's parameter buffer"
+    end
+    return pcall(method, object, ...)
+end
+
+-- For functions whose parameters were checked in the game's reflection data (tools/reflection)
+-- and take nothing but a small return value. UE4SS could not measure some of them in the
+-- game (HasConsumableBreedItem, 2026-12-02), so the size guard would refuse them forever.
+function Unreal.call_tiny(object, name)
+    if object == nil then
+        return nil
+    end
+    local ok, result = pcall(function() return object[name](object) end)
+    if ok then
+        return result
+    end
+    return nil
+end
+
+-- The name of a base as the game holds it. A base nobody named carries the game's internal
+-- placeholder, "新規生成拠点テンプレート名0(仮)" ("new base template name 0, provisional"),
+-- which the game's own screens replace; the mod shows "Base 1" for it instead.
+function Unreal.base_name(raw)
+    local name = Unreal.text(raw)
+    if name == nil or name == "" or name == "None" then
+        return nil
+    end
+    if name:find("テンプレート", 1, true) or name:find("(仮)", 1, true) then
+        -- [0-9], not %d: in some C locales %d also takes bytes such as 0xB9, which are inside
+        -- the Japanese characters of the placeholder.
+        local number = tonumber(name:match("([0-9]+)"))
+        return "Base " .. tostring((number or 0) + 1)
+    end
+    return name
+end
+
+-- A Guid read from the game, as a plain table the mod can keep and hand back to the game.
+function Unreal.guid(value)
+    value = Unreal.unwrap(value)
+    if value == nil then
+        return nil
+    end
+    local parts = {}
+    for _, field in ipairs({ "A", "B", "C", "D" }) do
+        local part = Unreal.number(Unreal.attempt(function() return value[field] end))
+        if not part then
+            return nil
+        end
+        parts[field] = math.floor(part)
+    end
+    return parts
+end
+
+function Unreal.guid_key(guid)
+    if not guid then
+        return nil
+    end
+    return string.format("%d:%d:%d:%d", guid.A, guid.B, guid.C, guid.D)
+end
+
 Unreal.PARAMETER_BUFFER = PARAMETER_BUFFER
 Unreal.parameters_size = function(method) return extent(method, 0) end
 
@@ -228,36 +336,127 @@ function Unreal.default_object(path)
     return default_objects[path]
 end
 
--- UEHelpers:GetPlayerController() runs FindAllOf("PlayerController"), a walk over every
--- object in the game. Inside a world that is hundreds of thousands of objects, and the mod
--- asks for the controller several times a frame, which made the game lag. The controller is
--- kept while it is valid and has a character. Without one (no controller yet, the player is
--- respawning, or it is left over from a world that closed) it is searched for again, at most
--- once a second.
-local CONTROLLER_SEARCH_INTERVAL = 1.0
+-- Searching the game's objects by class (FindAllOf, FindFirstOf, UEHelpers:GetPlayerController)
+-- walks every object in the game. Inside a world that is hundreds of thousands of objects and
+-- one walk stops the game for about 50 ms, so nothing here searches as a matter of routine.
+--
+-- The player controller comes from the HUD that is being drawn, which holds it in PlayerOwner:
+-- one field read, no search. The frame also remembers the controller and its character, since
+-- every part of the mod asks for them several times a frame. Only when the HUD cannot say is
+-- the controller searched for, at most once every CONTROLLER_SEARCH_INTERVAL seconds.
+local CONTROLLER_SEARCH_INTERVAL = 5.0
 local known_controller, controller_searched_at = nil, nil
+local hud, hud_asked = nil, false
+local frame_controller, frame_pawn = nil, nil
 
-function Unreal.controller()
+local function read_pawn(player_controller)
+    local found = Unreal.attempt(function() return player_controller.Pawn end)
+    return Unreal.usable(found) and found or nil
+end
+
+local function owner_of(drawn)
+    local found = Unreal.attempt(function() return drawn.PlayerOwner end)
+    if Unreal.usable(found) then
+        return found
+    end
+    found = Unreal.call(drawn, "GetOwningPlayerController")
+    return Unreal.usable(found) and found or nil
+end
+
+-- The HUD hook calls attach with the HUD before a frame and detach after it.
+function Unreal.attach(drawn)
+    hud, hud_asked = drawn, false
+    frame_controller, frame_pawn = nil, nil
+end
+
+function Unreal.detach()
+    hud, hud_asked = nil, false
+    frame_controller, frame_pawn = nil, nil
+end
+
+local function find_controller()
     local cached = known_controller
     if cached ~= nil and not Unreal.usable(cached) then
         cached, known_controller = nil, nil
     end
-    if cached and Unreal.pawn_of(cached) then
-        return cached
+    local pawn = cached and read_pawn(cached)
+    if pawn then
+        return cached, pawn
+    end
+    if hud and not hud_asked then
+        hud_asked = true
+        local owner = owner_of(hud)
+        if owner then
+            known_controller = owner
+            return owner, read_pawn(owner)
+        end
+        Journal.note("guard", "controller", "the HUD does not name its player controller, searching for it instead")
     end
     local now = os.clock()
     if controller_searched_at and now >= controller_searched_at and now - controller_searched_at < CONTROLLER_SEARCH_INTERVAL then
-        return cached
+        return cached, nil
     end
     controller_searched_at = now
     local found = Unreal.attempt(function() return UEHelpers:GetPlayerController() end)
     known_controller = Unreal.usable(found) and found or cached
-    return known_controller
+    return known_controller, known_controller and read_pawn(known_controller) or nil
+end
+
+function Unreal.controller()
+    if frame_controller then
+        return frame_controller
+    end
+    local controller, pawn = find_controller()
+    if hud and controller then
+        frame_controller, frame_pawn = controller, pawn or false
+    end
+    return controller
 end
 
 function Unreal.pawn_of(player_controller)
-    local found = Unreal.attempt(function() return player_controller.Pawn end)
-    return Unreal.usable(found) and found or nil
+    if player_controller ~= nil and player_controller == frame_controller and frame_pawn ~= nil then
+        return frame_pawn or nil
+    end
+    return read_pawn(player_controller)
+end
+
+-- One object of a class that has a single instance (a subsystem), found once and kept while
+-- it is valid. Each search is a walk over every object, so a class that is not there is only
+-- looked for again after `retry` seconds.
+local singles, singles_searched_at = {}, {}
+local SINGLE_RETRY = 60.0
+
+function Unreal.first_of(class, now, retry)
+    local known = singles[class]
+    if Unreal.usable(known) then
+        return known
+    end
+    singles[class] = nil
+    local last = singles_searched_at[class]
+    if last and now >= last and now - last < (retry or SINGLE_RETRY) then
+        return nil
+    end
+    singles_searched_at[class] = now
+    local found = Unreal.attempt(function() return FindFirstOf(class) end)
+    singles[class] = Unreal.usable(found) and found or nil
+    return singles[class]
+end
+
+-- Whether a kept object is still of the class it had. The game frees an object's memory and
+-- gives it to another one within seconds, and a kept handle then reports valid while pointing
+-- at the other object. Handing that to a game function that expects, say, a character closes
+-- the game. Returns nil when the check itself is not available, so callers can carry on as
+-- they did before.
+function Unreal.is_a(object, class_path)
+    local class = Unreal.default_object(class_path)
+    if not class then
+        return nil
+    end
+    local ok, result = pcall(function() return object:IsA(class) end)
+    if ok and type(result) == "boolean" then
+        return result
+    end
+    return nil
 end
 
 function Unreal.mount_of(pawn)

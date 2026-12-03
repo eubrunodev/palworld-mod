@@ -11,9 +11,25 @@ local text, number, vector, default_object = Unreal.text, Unreal.number, Unreal.
 local SUBSYSTEM_CLASS = "PalDungeonWorldSubsystem"
 local MODEL_PATH = "/Script/Pal.Default__PalDungeonInstanceModel"
 local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
-local READ_INTERVAL = 5.0
-local STATIC_REFRESH = 60.0
-local SEARCH_INTERVAL = 10.0
+-- There can be over a hundred open dungeons and a full read costs about ten game calls each.
+-- Reading them all at once stopped the game for 150 ms and more, once a minute. Now the list
+-- is gone over in passes. A pass walks the game's list, which is quick, and reads in full at
+-- most READS_PER_PASS dungeons it does not know yet or has not read for STATIC_REFRESH
+-- seconds, so a new world is learned over a few seconds. What changes while a dungeon is
+-- open is only whether its boss is beaten: a pass checks that for the dungeons near you and
+-- for BOSS_CHECKS_PER_PASS of the others, in turn.
+-- A dungeon whose entrance the game cannot place yet (right after a world loads none can be)
+-- is read again after HIDDEN_RETRY seconds, then after twice that, up to HIDDEN_RETRY_LIMIT.
+-- Everything is read during the pass itself, from the models the game lists at that moment.
+local PASS_INTERVAL = 5.0
+local CATCH_UP_INTERVAL = 0.5
+local READS_PER_PASS = 6
+local BOSS_CHECKS_PER_PASS = 12
+local NEAR = 30000.0
+local STATIC_REFRESH = 300.0
+local HIDDEN_RETRY, HIDDEN_RETRY_LIMIT = 2.0, 120.0
+local MARKERS_LIFE = 60.0
+local SEARCH_INTERVAL = 30.0
 local PIN_RETRY = 10.0
 local BOSS_DEAD = 1
 local PIN_ICON = 0
@@ -150,14 +166,10 @@ local function read_model(model, key, markers, context, now)
     }
 end
 
--- There can be over a hundred open dungeons and a full read costs about ten game calls each,
--- which made the game stutter every READ_INTERVAL. What does not change while a dungeon is open
--- (entrance, name, level, closing time) is kept for STATIC_REFRESH seconds; only the boss state
--- is read again in between.
-local function refreshed(known, model)
+local function check_boss(known, model)
     local defeated = boss_state(model) == BOSS_DEAD
     if defeated == known.info.defeated then
-        return known.info
+        return false
     end
     local copy = {}
     for field, value in pairs(known.info) do
@@ -165,7 +177,7 @@ local function refreshed(known, model)
     end
     copy.defeated = defeated
     known.info = copy
-    return copy
+    return true
 end
 
 local function player_level(controller)
@@ -193,24 +205,131 @@ local function signature(info)
     return table.concat(parts, ";")
 end
 
+local function place_of(controller)
+    local pawn = Unreal.pawn_of(controller)
+    return pawn and vector(call(pawn, "K2_GetActorLocation")) or nil
+end
+
+local function close_by(info, origin)
+    if not origin then
+        return false
+    end
+    local dx, dy = info.x - origin.x, info.y - origin.y
+    return dx * dx + dy * dy <= NEAR * NEAR
+end
+
 function Portals.new(storage)
     return setmetatable({ storage = storage }, Portals)
 end
 
 function Portals:subsystem(now)
-    if usable(self.found) then
-        return self.found
+    return Unreal.first_of(SUBSYSTEM_CLASS, now, SEARCH_INTERVAL)
+end
+
+function Portals:markers(subsystem, now)
+    local kept = self.marker_positions
+    if kept and now >= self.markers_at and now - self.markers_at < MARKERS_LIFE then
+        return kept
     end
-    self.found = nil
-    if not due(self.searched_at, now, SEARCH_INTERVAL) then
-        return nil
+    local positions = marker_positions(subsystem)
+    if next(positions) then
+        self.marker_positions, self.markers_at = positions, now
     end
-    self.searched_at = now
-    local found = attempt(function() return FindFirstOf(SUBSYSTEM_CLASS) end)
-    if usable(found) then
-        self.found = found
+    return positions
+end
+
+-- One pass over the game's list. Returns false when the list cannot be walked, else true and
+-- whether anything changed. Leaves in self.pace how long to wait before the next pass.
+function Portals:pass(subsystem, controller, now)
+    local known, seen = self.known or {}, {}
+    local origin = place_of(controller)
+    local reads, checks, unread, changed = 0, 0, 0, false
+    local turn, cursor, last_checked = self.turn or 0, 0, nil
+    local pace = PASS_INTERVAL
+    local markers
+    local function lookup()
+        markers = markers or self:markers(subsystem, now)
+        return markers
     end
-    return self.found
+    local walked = walk(attempt(function() return subsystem.InstanceModelMap end), function(key, model)
+        local place = usable(model) and attempt(function() return model:GetAddress() end)
+        if not place then
+            return
+        end
+        seen[place] = true
+        cursor = cursor + 1
+        local cached = known[place]
+        local current = false
+        if cached then
+            local age = now >= cached.read_at and now - cached.read_at or 0.0
+            current = age < (cached.info and STATIC_REFRESH or cached.retry)
+        end
+        if not current then
+            if reads >= READS_PER_PASS then
+                unread = unread + 1
+                return
+            end
+            reads = reads + 1
+            local found = read_model(model, key, lookup, controller, now)
+            if found == false then
+                local retry = HIDDEN_RETRY
+                if cached and not cached.info then
+                    retry = math.min(HIDDEN_RETRY_LIMIT, cached.retry * 2.0)
+                end
+                known[place] = { info = false, read_at = now, retry = retry }
+                pace = math.min(pace, retry)
+                changed = changed or (cached ~= nil and cached.info ~= false)
+            elseif found then
+                known[place] = { info = found, read_at = now }
+                changed = true
+            end
+            return
+        end
+        if not cached.info then
+            pace = math.min(pace, math.max(CATCH_UP_INTERVAL, cached.read_at + cached.retry - now))
+            return
+        end
+        local close = close_by(cached.info, origin)
+        if close or (checks < BOSS_CHECKS_PER_PASS and cursor > turn) then
+            if not close then
+                checks = checks + 1
+                last_checked = cursor
+            end
+            changed = check_boss(cached, model) or changed
+        end
+    end)
+    if not walked then
+        return false
+    end
+    self.turn = checks >= BOSS_CHECKS_PER_PASS and last_checked or 0
+    for place in pairs(known) do
+        if not seen[place] then
+            known[place] = nil
+            changed = true
+        end
+    end
+    self.known = known
+    self.pace = unread > 0 and CATCH_UP_INTERVAL or pace
+    self.settled = unread == 0
+    return true, changed
+end
+
+function Portals:listed()
+    local open, hidden = {}, 0
+    for _, entry in pairs(self.known or {}) do
+        if entry.info then
+            open[#open + 1] = entry.info
+        else
+            hidden = hidden + 1
+        end
+    end
+    table.sort(open, function(a, b)
+        if a.x == b.x then
+            return a.y < b.y
+        end
+        return a.x < b.x
+    end)
+    return open, hidden
 end
 
 function Portals:read(controller, now)
@@ -219,54 +338,24 @@ function Portals:read(controller, now)
     local subsystem = self:subsystem(now)
     if not subsystem then
         note("list", "dungeon list not readable, dungeon subsystem not found")
+        self.known, self.pace = nil, nil
         return { level = level }
     end
-    local markers
-    local function lookup()
-        markers = markers or marker_positions(subsystem)
-        return markers
-    end
-    local open, hidden = {}, 0
-    local known, seen = self.known or {}, {}
-    local walked = walk(attempt(function() return subsystem.InstanceModelMap end), function(key, model)
-        local place = usable(model) and attempt(function() return model:GetAddress() end)
-        local cached = place and known[place]
-        local found
-        if cached and now >= cached.read_at and now - cached.read_at < STATIC_REFRESH then
-            found = refreshed(cached, model)
-        else
-            found = read_model(model, key, lookup, controller, now)
-            if found and place then
-                known[place] = { info = found, read_at = now }
-            end
-        end
-        if place then
-            seen[place] = true
-        end
-        if found then
-            open[#open + 1] = found
-        elseif found == false then
-            hidden = hidden + 1
-        end
-    end)
+    local walked, changed = self:pass(subsystem, controller, now)
     if not walked then
         note("list", "dungeon list not readable")
+        self.known, self.pace = nil, nil
         return { level = level }
     end
-    for place in pairs(known) do
-        if not seen[place] then
-            known[place] = nil
-        end
-    end
-    self.known = known
-    table.sort(open, function(a, b)
-        if a.x == b.x then
-            return a.y < b.y
-        end
-        return a.x < b.x
-    end)
     note("list", "dungeon list readable")
-    note("hidden", hidden > 0 and (hidden .. " open dungeons without a readable entrance position") or "every open dungeon has an entrance position")
+    local last = self.info
+    if not changed and last and last.open and last.level == level then
+        return last
+    end
+    local open, hidden = self:listed()
+    if self.settled then
+        note("hidden", hidden > 0 and (hidden .. " open dungeons without a readable entrance position") or "every open dungeon has an entrance position")
+    end
     return { open = open, level = level }
 end
 
@@ -274,7 +363,7 @@ function Portals:sample(now, wanted)
     if not wanted then
         return nil
     end
-    if self.info and not due(self.at, now, READ_INTERVAL) then
+    if self.info and not due(self.at, now, self.pace or PASS_INTERVAL) then
         return self.info
     end
     local controller = Unreal.controller()
@@ -286,6 +375,9 @@ function Portals:sample(now, wanted)
     if not ok then
         note("error", "dungeon read failed: " .. tostring(info))
         info = {}
+    end
+    if info == self.info then
+        return info
     end
     local mark = signature(info)
     if not self.info or mark ~= self.mark then

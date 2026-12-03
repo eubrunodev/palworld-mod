@@ -234,6 +234,8 @@ function Tests.pages_turn_and_planned_only_pages_have_no_selection()
     session:handle("page_next")
     Expect.equal(session:frame(at_map(0, 0, 1.08), 1.08).menu.title, "Automation")
     session:handle("page_next")
+    Expect.equal(session:frame(at_map(0, 0, 1.09), 1.09).menu.title, "Breeding")
+    session:handle("page_next")
     session:handle("page_next")
     local view = session:frame(at_map(0, 0, 1.1), 1.1).menu
     Expect.equal(view.title, "Alerts")
@@ -243,7 +245,7 @@ function Tests.pages_turn_and_planned_only_pages_have_no_selection()
     Expect.equal(view.title, "Base")
     Expect.equal(view.selected, nil)
     session:handle("right")
-    for _ = 1, 6 do
+    for _ = 1, 7 do
         session:handle("page_previous")
     end
     Expect.equal(session:frame(at_map(0, 0, 1.2), 1.2).menu.title, "Settings")

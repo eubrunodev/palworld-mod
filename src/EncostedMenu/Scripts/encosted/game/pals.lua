@@ -1,5 +1,6 @@
 local Unreal = require("encosted.game.unreal")
 local Journal = require("encosted.game.journal")
+local Chores = require("encosted.game.chores")
 local Targeting = require("encosted.domain.targeting")
 
 local Pals = {}
@@ -12,13 +13,18 @@ local UTILITY_PATH = "/Script/Pal.Default__PalUtility"
 local STATICS_PATH = "/Script/Engine.Default__GameplayStatics"
 local MONSTER_CLASS_PATH = "/Script/Pal.PalMonsterCharacter"
 local MONSTER_CLASS = "PalMonsterCharacter"
+local CHARACTER_CLASS_PATH = "/Script/Pal.PalCharacter"
 local HOLDER_CLASS = "PalOtomoHolderComponentBase"
 local DEFAULT_PARTY_SIZE, LARGEST_PARTY_SIZE = 5, 10
-local PARTY_INTERVAL = 1.0
+local PARTY_INTERVAL = 2.0
 local TARGET_INTERVALS = { auto = 0.2, aim = 0.2, view = 0.5 }
 local VIEW_INTERVAL = 0.5
-local SEARCH_INTERVAL = 5.0
-local RETRY_INTERVAL = 30.0
+local SEARCH_INTERVAL = 60.0
+local RETRY_INTERVAL = 60.0
+local ROSTER_CHORE = "Pals around"
+local ROSTER_INTERVAL = 1.0
+local ROSTER_EXPIRES = 10.0
+local DESCRIPTION_LIFE, DESCRIPTION_SWEEP = 1.0, 5.0
 local ELEMENT_IDS = { "neutral", "fire", "water", "grass", "electric", "ice", "ground", "dark", "dragon" }
 local ELEMENT_NUMBERS = {}
 for number, id in ipairs(ELEMENT_IDS) do
@@ -73,6 +79,12 @@ local function element_list(first, second)
         end
     end
     return list
+end
+
+-- False when the kept actor is no longer a character: it was destroyed, or its memory now
+-- belongs to something else.
+local function still_character(actor)
+    return usable(actor) and Unreal.is_a(actor, CHARACTER_CLASS_PATH) ~= false
 end
 
 local function component_of(actor)
@@ -289,8 +301,8 @@ local function read_party(context, now)
     return party
 end
 
-local function describe_target(actor, pawn, context, now)
-    if not usable(actor) or same(actor, pawn) then
+local function read_target(actor, pawn, context, now)
+    if not still_character(actor) or same(actor, pawn) then
         return nil
     end
     local component = component_of(actor)
@@ -315,6 +327,39 @@ local function describe_target(actor, pawn, context, now)
         return nil
     end
     return describe(parameter, actor, context, now)
+end
+
+-- The Pal under the crosshair is described five times a second, about fifteen game calls each
+-- time, for an answer that stays the same. The answer for an actor is kept for a second.
+local described, described_swept_at = {}, nil
+
+local function sweep_described(now)
+    if described_swept_at and now >= described_swept_at and now - described_swept_at < DESCRIPTION_SWEEP then
+        return
+    end
+    described_swept_at = now
+    for key, entry in pairs(described) do
+        if now < entry.at or now - entry.at >= DESCRIPTION_LIFE then
+            described[key] = nil
+        end
+    end
+end
+
+local function describe_target(actor, pawn, context, now)
+    if not usable(actor) then
+        return nil
+    end
+    local key = attempt(function() return actor:GetAddress() end)
+    local known = key and described[key]
+    if known and now >= known.at and now - known.at < DESCRIPTION_LIFE then
+        return known.target or nil
+    end
+    local target = read_target(actor, pawn, context, now)
+    if key then
+        sweep_described(now)
+        described[key] = { at = now, target = target or false }
+    end
+    return target
 end
 
 local function aimed(pawn)
@@ -362,32 +407,29 @@ local function fighting(pawn, context, now)
     return nil, true
 end
 
+-- The game's own lists of the characters around. An empty list from a call that worked means
+-- there is nobody around; only when neither call works is nil returned.
 local function listed_monsters(context)
     local tool = utility()
-    local listed = {}
+    local listed, worked = {}, false
     if tool and try(tool, "GetPalCharacters", context, listed) then
+        worked = true
         listed = items(listed)
         if #listed > 0 then
             return listed
         end
     end
     local statics, class = default_object(STATICS_PATH), default_object(MONSTER_CLASS_PATH)
-    listed = {}
-    if statics and class and try(statics, "GetAllActorsOfClass", context, class, listed) then
-        listed = items(listed)
-        if #listed > 0 then
-            return listed
-        end
+    local found = {}
+    if statics and class and try(statics, "GetAllActorsOfClass", context, class, found) then
+        return items(found)
     end
-    return nil
+    return worked and listed or nil
 end
 
-local function monsters(context, now)
-    local listed = listed_monsters(context)
-    if listed then
-        note("view", "Pals in view readable")
-        return listed, true
-    end
+-- The search by class walks every object in the game (about 50 ms inside a world), so it is
+-- the last resort, for a game version where neither list works, and runs once a minute.
+local function searched(now)
     if now < monsters_searched_at or now - monsters_searched_at >= SEARCH_INTERVAL then
         monsters_searched_at = now
         local ok, found = pcall(FindAllOf, MONSTER_CLASS)
@@ -399,6 +441,56 @@ local function monsters(context, now)
         end
     end
     return searched_monsters or {}, search_worked
+end
+
+-- Every character around with where it stands: { actor, x, y, z }. The battle card, auto hunt
+-- and the rare Pal alert each used to list the characters and ask every one for its position
+-- on their own, several times a second. Now one chore does it once a second for all three, a
+-- few characters a frame.
+--
+-- An entry is up to a couple of seconds old. Check the actor with Pals.still_character before
+-- calling anything on it or handing it to the game.
+local roster, roster_started_at = nil, nil
+
+local function muster(context, now)
+    local listed, readable, list
+    local started, index = false, 0
+    return function()
+        if not started then
+            started = true
+            listed, readable = listed_monsters(context), true
+            if listed then
+                note("view", "Pals in view readable")
+            else
+                listed, readable = searched(now)
+            end
+            list = {}
+            return false
+        end
+        index = index + 1
+        if type(listed) ~= "table" or index > #listed then
+            roster = { list = list, readable = readable, at = now }
+            return true
+        end
+        local actor = listed[index]
+        local location = usable(actor) and location_of(actor)
+        if location then
+            location.actor = actor
+            list[#list + 1] = location
+        end
+        return false
+    end
+end
+
+local function roster_of(context, now)
+    if not Chores.busy(ROSTER_CHORE) and (not roster_started_at or now < roster_started_at or now - roster_started_at >= ROSTER_INTERVAL) then
+        roster_started_at = now
+        Chores.start(ROSTER_CHORE, muster(context, now))
+    end
+    if roster and now >= roster.at and now - roster.at > ROSTER_EXPIRES then
+        roster = nil
+    end
+    return roster
 end
 
 local function is_monster(actor)
@@ -436,23 +528,18 @@ local function viewed(controller, pawn, now)
         note("camera", "camera not readable")
         return nil, false
     end
-    local listed, readable = monsters(controller, now)
-    local candidates = {}
-    for _, actor in ipairs(listed) do
-        local location = usable(actor) and location_of(actor)
-        if location then
-            location.actor = actor
-            candidates[#candidates + 1] = location
-        end
+    local around = roster_of(controller, now)
+    if not around then
+        return nil, true
     end
-    for _, ranked in ipairs(Targeting.rank(origin, forward, candidates)) do
+    for _, ranked in ipairs(Targeting.rank(origin, forward, around.list)) do
         local actor = ranked.candidate.actor
-        local target = is_monster(actor) and describe_target(actor, pawn, controller, now)
+        local target = still_character(actor) and is_monster(actor) and describe_target(actor, pawn, controller, now)
         if target then
             return target, true
         end
     end
-    return nil, readable
+    return nil, around.readable
 end
 
 local function due(last, now, interval)
@@ -562,7 +649,8 @@ function Pals.multiplier(attack, first, second)
     return value
 end
 
-Pals.monsters, Pals.is_monster, Pals.describe_target = monsters, is_monster, describe_target
+Pals.roster, Pals.still_character = roster_of, still_character
+Pals.is_monster, Pals.describe_target = is_monster, describe_target
 Pals.component_of, Pals.holder, Pals.aimed = component_of, find_holder, aimed
 
 return Pals
